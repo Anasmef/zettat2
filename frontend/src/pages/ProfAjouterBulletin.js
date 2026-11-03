@@ -1,9 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { Save, ChevronRight, ChevronLeft, AlertCircle, CheckCircle, Loader } from 'lucide-react';
 import Sidebar from '../components/SidebarProf';
+import { clearAppCache } from '../utils/clearCache';
 
-const handleLogout = () => {
+const handleLogout = async () => {
   localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
   window.location.href = '/login';
 };
 

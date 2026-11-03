@@ -18,6 +18,7 @@ import {
   Book
 } from 'lucide-react';
 import SidebarProf from '../components/SidebarProf';
+import { clearAppCache } from '../utils/clearCache';
 
 const DocumentsProfesseur = () => {
   const [documents, setDocuments] = useState([]);
@@ -37,8 +38,10 @@ const DocumentsProfesseur = () => {
   const [uploadMessage, setUploadMessage] = useState('');
   const [uploadLoading, setUploadLoading] = useState(false);
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
     window.location.href = '/login';
   };
 

@@ -19,6 +19,7 @@ import {
   Trash2,
   Mail
 } from "lucide-react";
+import { clearAppCache } from '../utils/clearCache';
 
 const ListeProfesseurs = () => {
   const [professeurs, setProfesseurs] = useState([]);
@@ -418,8 +419,10 @@ const ListeProfesseurs = () => {
     return age;
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
     window.location.href = '/login';
   };
 

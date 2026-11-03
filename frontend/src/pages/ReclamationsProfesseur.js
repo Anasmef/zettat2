@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import SidebarProf from '../components/SidebarProf';
 import * as XLSX from 'xlsx';
+import { clearAppCache } from '../utils/clearCache';
 
 const ProfesseurReclamations = () => {
   const [etudiants, setEtudiants] = useState([]);
@@ -75,8 +76,10 @@ const ProfesseurReclamations = () => {
     'Autre'
   ];
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
     window.location.href = '/login';
   };
 

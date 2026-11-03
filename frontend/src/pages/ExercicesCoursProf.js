@@ -20,9 +20,12 @@ import {
   Eye
 } from 'lucide-react';
 import SidebarProf from '../components/SidebarProf';
+import { clearAppCache } from '../utils/clearCache';
 
- const handleLogout = () => {
+ const handleLogout = async () => {
     localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
     window.location.href = '/login';
   };
 

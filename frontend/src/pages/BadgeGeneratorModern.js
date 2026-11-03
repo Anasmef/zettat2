@@ -4,6 +4,7 @@ import Sidebar from '../components/Sidebar';
 import StudentBadge from './StudentBadgeModern';
 import './BadgeGeneratorModern.css';
 import html2canvas from 'html2canvas';
+import { clearAppCache } from '../utils/clearCache';
 
 const BadgeGeneratorModern = () => {
   const [etudiants, setEtudiants] = useState([]);
@@ -150,7 +151,9 @@ const BadgeGeneratorModern = () => {
   const handleToggleSelect = (id) => {
     setSelectedIds(prev => prev.includes(id) ? prev.filter(s => s !== id) : [...prev, id]);
   };
-  const handleLogout = () => { localStorage.removeItem('token'); window.location.href = '/login'; };
+  const handleLogout = async () => { localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache(); window.location.href = '/login'; };
   const countNonAutorisations = etudiants.filter(e => e.autorise === false).length;
 
   if (!isAuthenticated) {

@@ -5,6 +5,7 @@ import 'react-big-calendar/lib/css/react-big-calendar.css';
 import axios from 'axios';
 import Sidebar from '../components/Sidebar';
 import './Calendrier.css';
+import { clearAppCache } from '../utils/clearCache';
 
 // Configuration de moment en français
 moment.locale('fr', {
@@ -321,8 +322,10 @@ const Calendrier = () => {
     }));
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
     window.location.href = '/login';
   };
 

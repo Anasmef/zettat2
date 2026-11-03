@@ -2,9 +2,12 @@ import React, { useEffect, useState } from 'react';
 import { CreditCard, Calendar, FileText, Wallet, CheckCircle } from 'lucide-react';
 import Sidebar from '../components/sidebaretudiant'; // ✅ ا
 import { useNavigate } from 'react-router-dom'; // déjà probablement importé
+import { clearAppCache } from '../utils/clearCache';
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
     window.location.href = '/login';
   };
 const EtudiantPaiements = () => {

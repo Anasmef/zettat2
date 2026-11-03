@@ -3,6 +3,7 @@ import { Calendar, Book, Eye, X, Users, Check, AlertCircle, FileText, Search, Fi
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
 import SidebarProf from '../components/SidebarProf';
+import { clearAppCache } from '../utils/clearCache';
 
 const ListePresences = () => {
   const [presences, setPresences] = useState([]);
@@ -172,8 +173,10 @@ const ListePresences = () => {
 
   const formatDate = (d) => new Date(d).toLocaleDateString('fr-FR');
   
-  const handleLogout = () => {
+  const handleLogout = async () => {
     localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
     window.location.href = '/login';
   };
 

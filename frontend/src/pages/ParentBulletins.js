@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { BookOpen, TrendingUp, Star, Award, AlertCircle, Calendar, User, Filter, Download } from 'lucide-react';
 import ParentSidebar from '../components/ParentSidebar';
+import { clearAppCache } from '../utils/clearCache';
 
 const ParentBulletins = () => {
   const [parent, setParent] = useState(null);
@@ -82,8 +83,10 @@ const ParentBulletins = () => {
     }
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
     localStorage.removeItem('role');
     window.location.href = '/';
   };

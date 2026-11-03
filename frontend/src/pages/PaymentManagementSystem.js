@@ -5,6 +5,7 @@ import {
   History, Edit, Check, AlertCircle, FileDown, Calendar,
   CreditCard, DollarSign, Receipt
 } from 'lucide-react';
+import { clearAppCache } from '../utils/clearCache';
 
 const PaymentManagementSystem = () => {
   // États principaux
@@ -837,8 +838,10 @@ generateFraisPDF(paymentFrais);
   // AUTRES FONCTIONS
   // ============================================
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
     window.location.href = '/login';
   };
 

@@ -17,8 +17,11 @@ import {
   Sun,
   Moon
 } from 'lucide-react';
-const handleLogout = () => {
+import { clearAppCache } from '../utils/clearCache';
+const handleLogout = async () => {
     localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
     window.location.href = '/login';
   };
 const styles = {

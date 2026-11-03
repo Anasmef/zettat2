@@ -9,6 +9,7 @@ import Sidebar from '../components/Sidebarmanager';
 import Header from '../components/Header';
 import './AdminDashboard.css';
 import './MangerHistorique.css';
+import { clearAppCache } from '../utils/clearCache';
 
 const PAGE_BG = { background: 'linear-gradient(135deg, #EBF8FF 0%, #E0F2FE 100%)' };
 
@@ -74,8 +75,10 @@ const MangerHistorique = () => {
   const [hMatiere, setHMatiere] = useState('');
   const [hProf, setHProf] = useState('');
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
     window.location.href = '/login';
   };
 

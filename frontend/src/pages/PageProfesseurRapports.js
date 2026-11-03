@@ -18,6 +18,7 @@ import {
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
 import Sidebar from '../components/SidebarProf';
+import { clearAppCache } from '../utils/clearCache';
 
 const AjouterRapport = () => {
   const [cours, setCours] = useState([]);
@@ -122,8 +123,10 @@ const AjouterRapport = () => {
     fetchEtudiants();
   }, [selectedCours]);
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
     window.location.href = '/login';
   };
 

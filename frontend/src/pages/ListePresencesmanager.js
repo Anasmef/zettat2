@@ -3,6 +3,7 @@ import { Calendar, Book, Eye, X, Users, Check, AlertCircle, FileText, Search, Fi
 import axios from 'axios';
 import * as XLSX from 'xlsx-js-style';
 import Sidebar from '../components/Sidebarmanager'; // ✅ استيراد صحيح
+import { clearAppCache } from '../utils/clearCache';
 
 const ListePresences = () => {
   const [presences, setPresences] = useState([]);
@@ -198,8 +199,10 @@ if (dateTo) {
   groupedSessions
 ]);
   const formatDate = (d) => new Date(d).toLocaleDateString('fr-FR');
-  const handleLogout = () => {
+  const handleLogout = async () => {
     localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
     window.location.href = '/login';
   };
 // Fonctions pour gérer l'édition et suppression

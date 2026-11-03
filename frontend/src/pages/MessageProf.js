@@ -2,8 +2,11 @@ import React, { useEffect, useState, useRef } from 'react';
 import { Send, User, Search, X, Bell, Trash2, MoreVertical, Check, CheckCheck, Paperclip, Mic, Menu, ArrowLeft } from 'lucide-react';
 import './message.css';
 import Sidebar from '../components/SidebarProf'; // Composant sidebar pour professeu
-const handleLogout = () => {
+import { clearAppCache } from '../utils/clearCache';
+const handleLogout = async () => {
   localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
   window.location.href = '/login';
 };
 

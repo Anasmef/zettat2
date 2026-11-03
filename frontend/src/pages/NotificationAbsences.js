@@ -3,6 +3,7 @@ import { Send, CheckCircle, XCircle, AlertCircle, Filter, Phone, Users, Calendar
 import Sidebar from '../components/Sidebar';
 import Header from '../components/Header';
 import './AdminDashboard.css';
+import { clearAppCache } from '../utils/clearCache';
 
 export default function NotificationAbsences() {
   const [absencesNonNotifiees, setAbsencesNonNotifiees] = useState([]);
@@ -134,8 +135,10 @@ export default function NotificationAbsences() {
     return count;
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
     localStorage.removeItem('role');
     window.location.href = '/login';
   };

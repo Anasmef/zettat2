@@ -1,9 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { User, Mail, Lock, Save, AlertCircle, CheckCircle } from 'lucide-react';
 import Sidebar from '../components/Sidebar';
+import { clearAppCache } from '../utils/clearCache';
 
-const handleLogout = () => {
+const handleLogout = async () => {
   localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
   window.location.href = '/login';
 };
 
@@ -65,6 +68,8 @@ const ProfileUpdatePage = () => {
       } else if (response.status === 401) {
         console.log('❌ Token invalide - redirection login');
         localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
         window.location.href = '/';
       } else {
         const errorData = await response.json().catch(() => ({ error: 'Erreur serveur' }));
@@ -208,6 +213,8 @@ const ProfileUpdatePage = () => {
       } else if (response.status === 401) {
         console.log('❌ Token invalide lors de la mise à jour');
         localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
         window.location.href = '/';
       } else {
         console.log('❌ Erreur mise à jour:', result);

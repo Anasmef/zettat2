@@ -13,6 +13,7 @@ import {
   Filter
 } from 'lucide-react';
 import SidebarProf from '../components/SidebarProf';
+import { clearAppCache } from '../utils/clearCache';
 
 const EvenementsProf = () => {
   const [evenements, setEvenements] = useState([]);
@@ -20,8 +21,10 @@ const EvenementsProf = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedType, setSelectedType] = useState('');
   const navigate = useNavigate();
-   const handleLogout = () => {
+   const handleLogout = async () => {
     localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
     window.location.href = '/login';
   };
   useEffect(() => {

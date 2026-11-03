@@ -17,6 +17,7 @@ import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
 import Sidebar from '../components/SidebarProf';
 import ModalMessageProf from '../components/ModalMessageProf';
+import { clearAppCache } from '../utils/clearCache';
 
 const AjouterPresence = () => {
   const [cours, setCours] = useState([]);
@@ -202,8 +203,10 @@ const AjouterPresence = () => {
     return () => clearTimeout(timeoutId);
   }, [selectedCours, dateSession, heureDebut, heureFin, areAllFieldsFilled]);
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
     window.location.href = '/login';
   };
 

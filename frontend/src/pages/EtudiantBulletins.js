@@ -26,8 +26,11 @@ import {
   Settings
 } from 'lucide-react';
 import Sidebar from '../components/sidebaretudiant'; // ✅ ا
- const handleLogout = () => {
+import { clearAppCache } from '../utils/clearCache';
+ const handleLogout = async () => {
     localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
     window.location.href = '/login';
   };
 const EtudiantBulletins = () => {

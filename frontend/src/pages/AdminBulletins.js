@@ -2,9 +2,12 @@ import React, { useState, useEffect } from 'react';
 import { Download, Eye, X } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import Sidebar from '../components/Sidebar'; // ✅ استيراد صحيح
+import { clearAppCache } from '../utils/clearCache';
 
-const handleLogout = () => {
+const handleLogout = async () => {
   localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
   window.location.href = '/login';
 };
 

@@ -4,6 +4,7 @@ import {
   Search, AlertTriangle, User, Calendar, BookOpen, DollarSign, Filter, X, RefreshCw, Grid3X3, TableProperties, Eye,
   Mail, Phone, CreditCard, FileText, Clock, Info, CheckCircle, XCircle, MapPin, Settings
 } from 'lucide-react';
+import { clearAppCache } from '../utils/clearCache';
 
 // Fonction debounce
 function useDebounce(value, delay) {
@@ -192,8 +193,10 @@ const PaiementsExp = () => {
     window.location.href = '/ajouter-paiement';
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
     window.location.href = '/login';
   };
 

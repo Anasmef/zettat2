@@ -14,6 +14,7 @@ import RappelModal from '../components/RappelModal'; // adapte le chemin si beso
 
 import Header from '../components/Header';
 import { useNavigate } from 'react-router-dom';
+import { clearAppCache } from '../utils/clearCache';
 
 const AdminDashboard = () => {
    const navigate = useNavigate();
@@ -330,8 +331,10 @@ const handleDeleteRappel = async (id) => {
     setChartData(chartDataResult);
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
     window.location.href = '/login';
   };
 

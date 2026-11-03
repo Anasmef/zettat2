@@ -14,9 +14,12 @@ import Sidebar from '../components/SidebarProf'; // Composant sidebar pour profe
 
 import { useNavigate } from 'react-router-dom';
 import HeaderProf from '../components/Headerprof';
+import { clearAppCache } from '../utils/clearCache';
  
-const handleLogout = () => {
+const handleLogout = async () => {
   localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
   window.location.href = '/login';
 };
 

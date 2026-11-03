@@ -13,6 +13,7 @@ import {
   X 
 } from "lucide-react";
 import SidebarProf from '../components/SidebarProf';
+import { clearAppCache } from '../utils/clearCache';
 
 const EtudiantsProfesseur = () => {
   const [etudiants, setEtudiants] = useState([]);
@@ -85,8 +86,10 @@ const EtudiantsProfesseur = () => {
     setEtudiantsFiltres(resultats);
     setPageActuelle(1); // Reset à la première page après filtrage
   };
-   const handleLogout = () => {
+   const handleLogout = async () => {
     localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
     window.location.href = '/login';
   };
 

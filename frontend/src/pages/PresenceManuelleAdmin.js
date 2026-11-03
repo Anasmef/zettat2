@@ -20,6 +20,7 @@ import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
 import Sidebar from '../components/Sidebarmanager'; // ou SidebarInscripteur selon votre cas
 import './PresenceManuelleAdmin.css';
+import { clearAppCache } from '../utils/clearCache';
 
 const PresenceManuelleAdmin = () => {
   const [professeurs, setProfesseurs] = useState([]);
@@ -150,8 +151,10 @@ const PresenceManuelleAdmin = () => {
     return () => clearTimeout(timeoutId);
   }, [selectedCours, dateSession, heureDebut, heureFin, areAllFieldsFilled]);
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
     window.location.href = '/login';
   };
 

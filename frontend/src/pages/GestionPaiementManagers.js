@@ -5,10 +5,15 @@ import {
 } from 'lucide-react';
 import './CommercialPage.css';
 import Sidebar from '../components/Sidebar';
+import { clearAppCache } from '../utils/clearCache';
 
-const handleLogout = () => {
+const handleLogout = async () => {
   if (typeof window !== 'undefined' && window.localStorage) {
     window.localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
+    sessionStorage.clear();
+    await clearAppCache();
   }
   window.location.href = '/';
 };

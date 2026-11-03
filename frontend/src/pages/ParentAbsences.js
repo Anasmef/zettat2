@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, Calendar, Clock, User, FileText, Filter, X, CheckCircle, XCircle } from 'lucide-react';
 import ParentSidebar from '../components/ParentSidebar';
+import { clearAppCache } from '../utils/clearCache';
 
 const ParentAbsences = () => {
   const [parent, setParent] = useState(null);
@@ -85,8 +86,10 @@ const ParentAbsences = () => {
     }
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
     localStorage.removeItem('role');
     window.location.href = '/';
   };

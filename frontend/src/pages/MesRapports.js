@@ -19,6 +19,7 @@ import {
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
 import Sidebar from '../components/SidebarProf';
+import { clearAppCache } from '../utils/clearCache';
 
 const MesRapports = () => {
   const [rapports, setRapports] = useState([]);
@@ -81,8 +82,10 @@ const MesRapports = () => {
     setRapportsFiltres(filtered);
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
     window.location.href = '/login';
   };
 

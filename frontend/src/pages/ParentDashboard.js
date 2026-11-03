@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { User, Mail, Phone, MapPin, Calendar, BookOpen, Briefcase } from 'lucide-react';
 import ParentSidebar from '../components/ParentSidebar';
+import { clearAppCache } from '../utils/clearCache';
 
 const ParentDashboard = () => {
   const [parent, setParent] = useState(null);
@@ -42,8 +43,10 @@ const ParentDashboard = () => {
     }
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
     localStorage.removeItem('role');
     localStorage.removeItem('parentLanguage');
     window.location.href = '/';

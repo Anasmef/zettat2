@@ -17,9 +17,12 @@ import {
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import Sidebar from '../components/Sidebarmanager'; // ✅ استيراد صحيح
+import { clearAppCache } from '../utils/clearCache';
 
-const handleLogout = () => {
+const handleLogout = async () => {
   localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
   window.location.href = '/login';
 };
 

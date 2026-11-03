@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import * as XLSX from 'xlsx-js-style';
 import Sidebar from '../components/Sidebar'; // ✅ استيراد صحيح
+import { clearAppCache } from '../utils/clearCache';
 
 const ListePresences = () => {
   const navigate = useNavigate();
@@ -198,8 +199,10 @@ if (dateTo) {
   groupedSessions
 ]);
   const formatDate = (d) => new Date(d).toLocaleDateString('fr-FR');
-  const handleLogout = () => {
+  const handleLogout = async () => {
     localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
     window.location.href = '/login';
   };
 // Fonctions pour gérer l'édition et suppression

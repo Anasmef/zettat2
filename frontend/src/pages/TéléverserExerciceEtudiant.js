@@ -2,8 +2,11 @@ import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import { Upload, BookOpen, FileText, GraduationCap, Hash, Send, CheckCircle, XCircle, AlertCircle } from 'lucide-react';
 import Sidebaretudiant from '../components/sidebaretudiant.js';
- const handleLogout = () => {
+import { clearAppCache } from '../utils/clearCache';
+ const handleLogout = async () => {
     localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
     window.location.href = '/login';
   };
 const TeleverserExerciceEtudiant = () => {

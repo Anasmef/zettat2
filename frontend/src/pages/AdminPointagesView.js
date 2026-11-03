@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Calendar, Users, Clock, UserCheck, UserX, AlertTriangle, ChevronLeft, ChevronRight, RefreshCw, BarChart3, TrendingUp, LogOut as LogOutIcon2, Download } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import Sidebar from '../components/Sidebar'; // ✅ استيراد صحيح
+import { clearAppCache } from '../utils/clearCache';
 
 const AdminPointagesView = () => {
   const [dateSelectionnee, setDateSelectionnee] = useState(new Date().toISOString().split('T')[0]);
@@ -131,8 +132,10 @@ const AdminPointagesView = () => {
     return `${heures}h ${mins}min`;
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
     window.location.href = '/login';
   };
 

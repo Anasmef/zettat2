@@ -2,8 +2,11 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Camera, Upload, QrCode, CheckCircle, AlertTriangle, User, Clock, RefreshCw, LogOut, Scan, Home } from 'lucide-react';
 import jsQR from 'jsqr';
 import Sidebar from '../components/SidebarProf'; // Composant sidebar pour professeu
-const handleLogout = () => {
+import { clearAppCache } from '../utils/clearCache';
+const handleLogout = async () => {
   localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
   window.location.href = '/login';
 };
 

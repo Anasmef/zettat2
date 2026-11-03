@@ -15,6 +15,7 @@ import {
   AlertCircle
 } from 'lucide-react';
 import Sidebaretudiant from '../components/sidebaretudiant.js';
+import { clearAppCache } from '../utils/clearCache';
 
 const EvenementsEtudiant = () => {
   const [evenements, setEvenements] = useState([]);
@@ -23,8 +24,10 @@ const EvenementsEtudiant = () => {
   const [selectedType, setSelectedType] = useState('');
   const navigate = useNavigate();
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
     window.location.href = '/login';
   };
 

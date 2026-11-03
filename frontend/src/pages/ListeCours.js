@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Plus, BookOpen, User, Eye, X, Users, GraduationCap, Trash2, Filter, Search, Download } from 'lucide-react';
 import Sidebar from '../components/Sidebar';
 import * as XLSX from 'xlsx';
+import { clearAppCache } from '../utils/clearCache';
 
 const ListeCours = () => {
   const [cours, setCours] = useState([]);
@@ -93,8 +94,10 @@ const ListeCours = () => {
     setCoursActuel(coursSelectionne);
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
     window.location.href = '/login';
   };
 

@@ -4,6 +4,7 @@ import Sidebar from '../components/Sidebar';
 import ProfesseurBadge from './ProfesseurBadge';
 import './BadgeGeneratorModern.css';
 import html2canvas from 'html2canvas';
+import { clearAppCache } from '../utils/clearCache';
 
 const BadgeGeneratorProfesseurs = () => {
   const [professeurs, setProfesseurs] = useState([]);
@@ -114,7 +115,9 @@ const BadgeGeneratorProfesseurs = () => {
   const handleToggleSelect = (id) => {
     setSelectedIds(prev => prev.includes(id) ? prev.filter(s => s !== id) : [...prev, id]);
   };
-  const handleLogout = () => { localStorage.removeItem('token'); window.location.href = '/login'; };
+  const handleLogout = async () => { localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache(); window.location.href = '/login'; };
 
   if (loading) {
     return (

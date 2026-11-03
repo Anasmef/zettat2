@@ -4,9 +4,12 @@ import { Eye, Download } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import './SuiviAssiduiteEtudiants.css';
 import Sidebar from '../components/Sidebar'; // ✅ استيراد صحيح
+import { clearAppCache } from '../utils/clearCache';
 
-const handleLogout = () => {
+const handleLogout = async () => {
   localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
   window.location.href = '/login';
 };
 

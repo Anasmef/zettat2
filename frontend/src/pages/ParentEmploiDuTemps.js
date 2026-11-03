@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Calendar, ChevronLeft, ChevronRight, Book, Clock, User, Download, MapPin } from 'lucide-react';
 import ParentSidebar from '../components/ParentSidebar';
+import { clearAppCache } from '../utils/clearCache';
 
 const ParentEmploiDuTemps = () => {
   const [parent, setParent] = useState(null);
@@ -187,8 +188,10 @@ const ParentEmploiDuTemps = () => {
 
   const stats = getStats();
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
     localStorage.removeItem('role');
     window.location.href = '/';
   };

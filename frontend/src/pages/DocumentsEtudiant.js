@@ -18,6 +18,7 @@ import {
   Book,
   AlertCircle
 } from 'lucide-react';
+import { clearAppCache } from '../utils/clearCache';
 
 const DocumentsEtudiant = () => {
   const [documents, setDocuments] = useState([]);
@@ -35,8 +36,10 @@ const DocumentsEtudiant = () => {
       navigate('/');
     }
   }, [navigate]);
- const handleLogout = () => {
+ const handleLogout = async () => {
     localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
     window.location.href = '/login';
   };
   // Chargement des documents

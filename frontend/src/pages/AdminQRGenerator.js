@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { QrCode, Users, Clock, Trash2, CheckCircle, AlertTriangle, Download, Plus, BarChart3, Eye, LogOut, Calendar } from 'lucide-react';
 import Sidebar from '../components/Sidebar'; // ✅ استيراد صحيح
+import { clearAppCache } from '../utils/clearCache';
 
 const AdminQRPage = () => {
   const [qrCode, setQrCode] = useState(null);
@@ -126,8 +127,10 @@ const AdminQRPage = () => {
     link.click();
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
     window.location.href = '/login';
   };
 

@@ -1,9 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { Calendar, Save, Users, Book, ChevronLeft, ChevronRight, Download, SaveAll } from 'lucide-react';
 import Sidebar from '../components/Sidebar'; // ✅ استيراد صحيح
+import { clearAppCache } from '../utils/clearCache';
 
-const handleLogout = () => {
+const handleLogout = async () => {
   localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
   window.location.href = '/login';
 };
 

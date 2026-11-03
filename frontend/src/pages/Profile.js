@@ -23,12 +23,15 @@ import {
 } from 'lucide-react';
 import Sidebar from '../components/sidebaretudiant';
 import { useNavigate } from 'react-router-dom';
+import { clearAppCache } from '../utils/clearCache';
 
-const handleLogout = () => {
+const handleLogout = async () => {
   // Note: In production, use React state instead of localStorage for token management
   // For now, we'll clear any stored tokens and redirect
   try {
     localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
     localStorage.removeItem('role');
   } catch (e) {
     console.log('Storage not available');

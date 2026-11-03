@@ -15,9 +15,12 @@ import {
   Trash2
 } from 'lucide-react';
 import Sidebaretudiant from '../components/sidebaretudiant.js';
+import { clearAppCache } from '../utils/clearCache';
 
-const handleLogout = () => {
+const handleLogout = async () => {
   localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
   window.location.href = '/login';
 };
 

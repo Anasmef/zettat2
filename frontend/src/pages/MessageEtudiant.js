@@ -3,6 +3,7 @@ import './message.css';
 import Sidebar from '../components/sidebaretudiant'; // ✅ ا
 
 import { Send, User, Search, X, Bell, Trash2, MoreVertical, Check, CheckCheck, Paperclip, Mic, ArrowLeft, Menu } from 'lucide-react';
+import { clearAppCache } from '../utils/clearCache';
 
 // Hook pour détecter la taille d'écran
 const useIsMobile = () => {
@@ -20,8 +21,10 @@ const useIsMobile = () => {
   return isMobile;
 };
 
-const handleLogout = () => {
+const handleLogout = async () => {
   localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
   window.location.href = '/login';
 };
 

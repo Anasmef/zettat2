@@ -25,6 +25,7 @@ import {
   Eye
 } from 'lucide-react';
 import Sidebar from '../components/SidebarProf';
+import { clearAppCache } from '../utils/clearCache';
 
 const AbsencesParCours = () => {
   const [cours, setCours] = useState([]);
@@ -117,8 +118,10 @@ const AbsencesParCours = () => {
     }
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
     window.location.href = '/login';
   };
 

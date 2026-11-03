@@ -26,6 +26,7 @@ import {
   Heart,
   FileText
 } from "lucide-react";
+import { clearAppCache } from '../utils/clearCache';
 
 // Liste complète des pays pour le select nationalité
 const countriesList = [
@@ -745,8 +746,10 @@ const handleConfirmDelete = async (e) => {
     }
     return age;
   };
-  const handleLogout = () => {
+  const handleLogout = async () => {
     localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
     window.location.href = '/login';
   };
 

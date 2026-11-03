@@ -11,6 +11,7 @@ import {
   ANNEE_SCOLAIRE,
   DATE_ARCHIVAGE
 } from '../data/studentsArchive2025_2026';
+import { clearAppCache } from '../utils/clearCache';
 
 // ============================================================
 // Page STATIQUE — Bilan annuel des présences (année 2025/2026)
@@ -40,8 +41,10 @@ const BilanAnnuelPresences2025_2026 = () => {
   const [tauxFilter, setTauxFilter] = useState('');
   const [sortConfig, setSortConfig] = useState({ key: 'nom', direction: 'asc' });
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
     window.location.href = '/login';
   };
 

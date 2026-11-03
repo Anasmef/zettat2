@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import Sidebar from '../components/Sidebar';
 import './ListeNoire.css';
+import { clearAppCache } from '../utils/clearCache';
 
 const ListeNoire = () => {
   const [casListeNoire, setCasListeNoire] = useState([]);
@@ -260,8 +261,10 @@ const ListeNoire = () => {
     return new Date(date).toLocaleDateString('fr-FR');
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
     window.location.href = '/login';
   };
 

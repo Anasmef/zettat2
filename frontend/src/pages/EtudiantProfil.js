@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { User, Lock, Mail, Eye, EyeOff, CheckCircle, AlertCircle } from 'lucide-react';
 import Sidebar from '../components/sidebaretudiant';
+import { clearAppCache } from '../utils/clearCache';
 
 const EtudiantProfil = () => {
   const [formData, setFormData] = useState({
@@ -16,8 +17,10 @@ const EtudiantProfil = () => {
   const [message, setMessage] = useState({ type: '', text: '' });
   const [etudiantInfo, setEtudiantInfo] = useState({ prenom: '', nomDeFamille: '', email: '' });
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
     window.location.href = '/login';
   };
 

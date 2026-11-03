@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { clearAppCache } from '../utils/clearCache';
 import { 
   User, 
   Lock, 
@@ -24,6 +25,10 @@ const Login = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [focusedField, setFocusedField] = useState('');
+
+  useEffect(() => {
+    clearAppCache();
+  }, []);
 
 const handleLogin = async () => {
   if (!email || !motDePasse) {
@@ -67,7 +72,7 @@ const handleLogin = async () => {
         } else {
           setMessage('error|Rôle utilisateur inconnu');
         }
-      }, 1500);
+      }, 300);
     } else {
       setMessage('error|' + (data.message || 'Email ou mot de passe incorrect'));
     }
@@ -594,7 +599,7 @@ const handleLogin = async () => {
                 <label className="label">Adresse Email</label>
                 <div className="input-wrapper">
                   <input
-                    type="email"
+                    type="email" autoComplete="email"
                     placeholder="admin@ecole.com"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
@@ -602,6 +607,7 @@ const handleLogin = async () => {
                     onBlur={() => setFocusedField('')}
                     onKeyPress={handleKeyPress}
                     className="input"
+                    
                     required
                   />
                   <Mail size={20} className="input-icon" />
@@ -613,6 +619,7 @@ const handleLogin = async () => {
                 <div className="input-wrapper">
                   <input
                     type={showPassword ? "text" : "password"}
+                    autoComplete="current-password"
                     placeholder="Saisissez votre mot de passe"
                     value={motDePasse}
                     onChange={(e) => setMotDePasse(e.target.value)}
@@ -620,6 +627,7 @@ const handleLogin = async () => {
                     onBlur={() => setFocusedField('')}
                     onKeyPress={handleKeyPress}
                     className="input"
+                    
                     required
                   />
                   <Lock size={20} className="input-icon" />

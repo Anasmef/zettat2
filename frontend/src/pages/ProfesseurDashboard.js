@@ -6,6 +6,7 @@ import SidebarProf from '../components/SidebarProf';
 import { useNavigate } from 'react-router-dom';
 import HeaderProf from '../components/Headerprof';
 import ModalMessageRapport from '../components/ModalMessageRapport';
+import { clearAppCache } from '../utils/clearCache';
 
 const ProfesseurDashboard = () => {
   const [etudiants, setEtudiants] = useState([]);
@@ -116,8 +117,10 @@ const ProfesseurDashboard = () => {
     fetchProf();
   }, []);
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
     localStorage.removeItem('role');
     window.location.href = '/';
   };

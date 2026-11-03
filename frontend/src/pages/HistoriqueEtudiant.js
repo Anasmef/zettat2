@@ -9,6 +9,7 @@ import {
 import axios from 'axios';
 import * as XLSX from 'xlsx-js-style';
 import Sidebar from '../components/Sidebar';
+import { clearAppCache } from '../utils/clearCache';
 
 /* ═══════════════════════════════════════════════
    HELPERS
@@ -244,7 +245,9 @@ const HistoriqueEtudiant = () => {
     XLSX.writeFile(wb,`classe_${selectedClass}_${Date.now()}.xlsx`);
   };
 
-  const handleLogout=()=>{localStorage.removeItem('token');window.location.href='/login';};
+  const handleLogout=async()=>{localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();window.location.href='/login';};
 
   /* ═══════════ SHARED STYLES ═══════════ */
   const card={background:'white',borderRadius:14,border:'1px solid #f1f5f9',boxShadow:'0 1px 4px rgba(0,0,0,.07)',marginBottom:20,overflow:'hidden'};

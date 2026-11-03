@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Calendar, ChevronLeft, ChevronRight, Book, Clock, Users, Download, GraduationCap, MapPin, BookOpen } from 'lucide-react';
 import SidebarProfesseur from '../components/SidebarProf'; // Assure-toi que ce composant existe
+import { clearAppCache } from '../utils/clearCache';
 
 const SeancesProfesseur = () => {
   const [seances, setSeances] = useState([]);
@@ -414,8 +415,10 @@ const SeancesProfesseur = () => {
     }
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
     window.location.href = '/login';
   };
 

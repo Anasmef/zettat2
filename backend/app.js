@@ -514,11 +514,6 @@ app.post('/api/login', async (req, res) => {
           });
         }
 
-        const check = checkMinutesAcces(professeur);
-        if (check.blocked) {
-          return res.status(401).json({ message: 'Email ou mot de passe incorrect' });
-        }
-
         console.log('✅ Professeur authentifié avec succès');
         professeur.lastSeen = new Date();
         await professeur.save();

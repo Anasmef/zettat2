@@ -13,6 +13,7 @@ import ModalPaiementExpire from '../components/ModalPaiementExpire';
 import ModalEmploiSemaine from '../components/ModalEmploiSemaine';
 
 import './AdminDashboard.css';
+import { clearAppCache } from '../utils/clearCache';
 
 const DashboardEtudiant = () => {
   const navigate = useNavigate();
@@ -132,8 +133,10 @@ const DashboardEtudiant = () => {
     }
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
     localStorage.removeItem('role');
     localStorage.removeItem('welcomeModalShownStudent'); // Réinitialiser le modal pour la prochaine connexion
     window.location.href = '/';

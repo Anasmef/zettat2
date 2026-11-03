@@ -25,9 +25,12 @@ import {
   BookOpen
 } from 'lucide-react';
 import Sidebar from '../components/Sidebar';
+import { clearAppCache } from '../utils/clearCache';
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
     window.location.href = '/login';
   };
 
@@ -102,9 +105,11 @@ const PaiementManagerPage = () => {
       
       // Si erreur d'authentification, proposer de se reconnecter
       if (err.message.includes('Token') || err.message.includes('Accès refusé')) {
-        setTimeout(() => {
+        setTimeout(async () => {
           if (window.confirm('Problème d\'authentification. Voulez-vous vous reconnecter ?')) {
             localStorage.removeItem('token');
+            sessionStorage.clear();
+            await clearAppCache();
             window.location.href = '/login';
           }
         }, 2000);

@@ -22,6 +22,7 @@ import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
 import SidebarAdmin from '../components/Sidebar';
 import './AdminDashboard.css';
+import { clearAppCache } from '../utils/clearCache';
 
 const GestionRapports = () => {
   const [rapports, setRapports] = useState([]);
@@ -72,8 +73,10 @@ const GestionRapports = () => {
     }
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
     window.location.href = '/login';
   };
 

@@ -3,9 +3,12 @@ import { Users, Plus, Edit, Trash2, Eye, EyeOff, Search, Mail, Phone, Grid, List
 import axios from 'axios';
 import Select from 'react-select';
 import Sidebar from '../components/Sidebar';
+import { clearAppCache } from '../utils/clearCache';
 
-const handleLogout = () => {
+const handleLogout = async () => {
   localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
   window.location.href = '/login';
 };
 

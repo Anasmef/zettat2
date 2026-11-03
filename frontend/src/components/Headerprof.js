@@ -1,13 +1,16 @@
 import React from 'react';
+import { clearAppCache } from '../utils/clearCache';
  import { useNavigate } from 'react-router-dom';
  import NotificationProf from './NotificationProf'; // Composant notifications pour professeurs
 
 const HeaderProf = ({ onNavigate, onLogout }) => {
   const navigate = useNavigate();
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     if (typeof Storage !== 'undefined') {
-       localStorage.removeItem('token'); // Uncomment in real app
+       localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache(); // Uncomment in real app
     }
     if (onLogout) {
       onLogout();

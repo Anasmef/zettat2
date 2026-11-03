@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Sidebar from '../components/Sidebarmanager'; // ✅ استيراد صحيح
+import { clearAppCache } from '../utils/clearCache';
 
 // CSS pour l'animation du spinner
 if (typeof document !== 'undefined') {
@@ -38,8 +39,10 @@ if (typeof document !== 'undefined') {
   document.head.appendChild(styleSheet);
 }
 
-const handleLogout = () => {
+const handleLogout = async () => {
   localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
   window.location.href = '/login';
 };
 const AdminActualitesmanager = () => {

@@ -3,6 +3,7 @@ import { Search, CreditCard, Calendar, User, BookOpen, DollarSign, Download, Ale
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import Sidebar from '../components/Sidebar'; // ✅ استيراد صحيح
+import { clearAppCache } from '../utils/clearCache';
 
 const ListePaiements = () => {
   const [paiements, setPaiements] = useState([]);
@@ -110,8 +111,10 @@ const [filters, setFilters] = useState({
 
   setFilteredPaiements(filtered);
 }, [searchTerm, paiements, filters]);
-  const handleLogout = () => {
+  const handleLogout = async () => {
     localStorage.removeItem('token');
+    sessionStorage.clear();
+    await clearAppCache();
     window.location.href = '/login';
   };
 
