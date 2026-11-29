@@ -42,6 +42,8 @@ import MesExercicesEtudiant from './pages/MesExercicesEtudiant';
 import EtudiantLiveCours from './pages/EtudiantLiveCours';
 import LiveCoursEtudiant from './pages/LiveCoursEtudiant';
 import ProfLiveCours from './pages/ProfLiveCours';
+import SuiviAbsencesRetards from './pages/SuiviAbsencesRetards';
+
 import ProfileProfesseur from './pages/ProfileProfesseur';
 import QREtudiant from './pages/qretudiant';
 import Dashboardmanager from './pages/Dashboardmanager';
@@ -433,7 +435,7 @@ function AppContent() {
         <Route path="/prof/documents" element={<DocumentsProfesseur />} />
         <Route path="/professeur/messages" element={<MessageProf />} />
 <Route path="/admin/autorisations" element={<AutorisationEtudiants />} />
-
+<Route path="/suivi-absences-retards" element={<SuiviAbsencesRetards />} />
 <Route path="/admin/suivi-assiduite-simple" element={<Suiviassiduitesimple />} />
 <Route path="/admin/professeursmanagement" element={<AdminProfManagement />} />
 

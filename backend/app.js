@@ -698,7 +698,411 @@ app.patch('/api/public/minutes/:role/:id', verifyPublicPassword, async (req, res
     res.status(500).json({ message: 'Erreur serveur' });
   }
 });
+// =====================================================================
+//  BLOC À COLLER DANS app.js
+//  Où ?  APRÈS la définition des routes existantes de présences
+//        et AVANT app.listen(...) (et avant un éventuel handler 404).
+//  Utilise ce qui existe déjà dans app.js :
+//  express app, mongoose, Presence, Etudiant, notificationQueue,
+//  authAdminOrInscripteurOrPaiementManager, normaliserPeriode
+// =====================================================================
 
+const SuiviRetard = require('./models/SuiviRetard');
+const SuiviAbsence = require('./models/SuiviAbsence');
+
+const TZ_SUIVI = 'Africa/Casablanca';
+
+// ---------- Helpers ----------
+const limiterRoles = (...roles) => (req, res, next) =>
+  roles.includes(req.userRole) ? next() : res.status(403).json({ message: 'Accès refusé' });
+
+// admin + inscripteur (suivi) | admin seulement (modification de statut)
+const authSuiviStaff = [authAdminOrInscripteurOrPaiementManager, limiterRoles('admin', 'inscripteur')];
+const authSuiviAdmin = [authAdminOrInscripteurOrPaiementManager, limiterRoles('admin')];
+
+// "YYYY-MM-DD" en heure du Maroc
+const jourMaroc = (d = new Date()) =>
+  new Date(d).toLocaleDateString('en-CA', { timeZone: TZ_SUIVI });
+
+// Année scolaire courante : du 1er septembre au 31 août
+function anneeScolaireCourante() {
+  const now = new Date();
+  const y = now.getMonth() >= 7 ? now.getFullYear() : now.getFullYear() - 1;
+  return { label: `${y}/${y + 1}`, debut: new Date(Date.UTC(y, 8, 1)) };
+}
+
+// Palier disciplinaire suggéré selon le cumul de retards
+function suggestionRetard(n) {
+  if (n >= 3) return { niveau: 3, type: 'convocation_parents', label: 'Convocation des parents' };
+  if (n === 2) return { niveau: 2, type: 'avertissement', label: 'Avertissement' };
+  if (n === 1) return { niveau: 1, type: 'renvoi_eleve', label: "Renvoi de l'élève" };
+  return null;
+}
+
+// Cumul de retards = 1 retard par (jour + période). Pour compter CHAQUE séance en retard,
+// supprime la ligne "periode: '$periode'" et remplace $max par $sum dans le 1er $group.
+async function compterRetards({ etudiantIds = null, depuis }) {
+  const match = { present: true, retardMinutes: { $gt: 0 }, dateSession: { $gte: depuis } };
+  if (etudiantIds) match.etudiant = { $in: etudiantIds.map(id => new mongoose.Types.ObjectId(id)) };
+
+  return Presence.aggregate([
+    { $match: match },
+    { $group: {
+        _id: {
+          etudiant: '$etudiant',
+          jour: { $dateToString: { format: '%Y-%m-%d', date: '$dateSession', timezone: TZ_SUIVI } },
+          periode: '$periode'
+        },
+        minutes: { $max: { $cond: ['$retardSansDuree', 0, '$retardMinutes'] } },
+        dernier: { $max: '$dateSession' }
+    } },
+    { $group: {
+        _id: '$_id.etudiant',
+        total: { $sum: 1 },
+        minutes: { $sum: '$minutes' },
+        dernier: { $max: '$dernier' }
+    } }
+  ]);
+}
+
+const CHAMPS_ETUDIANT = 'nomComplet niveau cours telephoneEtudiant telephonePere telephoneMere image';
+
+// =====================================================================
+//  1) CHANGER LE STATUT D'UNE PRÉSENCE EN UN CLIC (admin)
+//     PATCH /api/admin/presences/:id/statut
+//     body: { statut: 'present' | 'retard' | 'absent', retardMinutes? (facultatif), remarque?, notifier? }
+//     retard SANS retardMinutes => retard sans durée (retardSansDuree = true)
+//     notifier=true  => envoie le message WhatsApp aux parents (comme l'ancienne route)
+//     notifier=false => correction silencieuse (par défaut)
+// =====================================================================
+app.patch('/api/admin/presences/:id/statut', authSuiviAdmin, async (req, res) => {
+  try {
+    const { statut, retardMinutes, remarque, notifier } = req.body;
+
+    if (!['present', 'retard', 'absent'].includes(statut)) {
+      return res.status(400).json({ message: "statut doit être 'present', 'retard' ou 'absent'" });
+    }
+
+    const presence = await Presence.findById(req.params.id).populate('etudiant');
+    if (!presence) return res.status(404).json({ message: 'Présence non trouvée.' });
+
+    const ancien = {
+      present: presence.present,
+      retardMinutes: presence.retardMinutes || 0,
+      sansDuree: !!presence.retardSansDuree
+    };
+
+    if (statut === 'retard') {
+      // Minutes FACULTATIVES : si l'admin n'en écrit pas => "retard sans durée"
+      // (on stocke 1 en interne pour que retardMinutes > 0 = retard dans tout le reste du système)
+      const m = parseInt(retardMinutes, 10);
+      presence.present = true;
+      if (m > 0) {
+        presence.retardMinutes = Math.min(m, 60);
+        presence.retardSansDuree = false;
+      } else {
+        presence.retardMinutes = 1;
+        presence.retardSansDuree = true;
+      }
+    } else if (statut === 'present') {
+      presence.present = true;
+      presence.retardMinutes = 0;
+      presence.retardSansDuree = false;
+    } else {
+      presence.present = false;
+      presence.retardMinutes = 0;
+      presence.retardSansDuree = false;
+    }
+    if (remarque !== undefined) presence.remarque = remarque;
+
+    await presence.save();
+
+    const change = ancien.present !== presence.present ||
+                   ancien.retardMinutes !== presence.retardMinutes ||
+                   ancien.sansDuree !== !!presence.retardSansDuree;
+
+    let notification = { statut: 'aucune' };
+    if (notifier === true && change && statut !== 'present' && presence.etudiant) {
+      const periode = typeof normaliserPeriode === 'function'
+        ? normaliserPeriode(presence.periode) : presence.periode;
+      const type = statut === 'retard' ? 'retard' : 'absence';
+      const options = { remarque: presence.remarque || '', periode, creePar: req.adminId || null };
+      if (type === 'retard') options.retardMinutes = presence.retardSansDuree ? 0 : presence.retardMinutes;
+
+      setImmediate(async () => {
+        try {
+          await notificationQueue.ajouterNotification(
+            type, presence.etudiant, presence.cours, presence.dateSession, options
+          );
+        } catch (e) {
+          console.error('❌ [statut] Erreur notification:', e.message);
+        }
+      });
+      notification = { statut: 'envoi_en_cours', type };
+    }
+
+    const fraiche = await Presence.findById(presence._id).lean();
+    res.json({ success: true, presence: fraiche, notification });
+  } catch (err) {
+    console.error('❌ PATCH statut présence:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// =====================================================================
+//  2) SUIVI CUMULATIF DES RETARDS
+// =====================================================================
+
+// Liste de tous les élèves ayant au moins 1 retard (année scolaire en cours)
+// GET /api/retards/cumul?depuis=YYYY-MM-DD (optionnel)
+app.get('/api/retards/cumul', authSuiviStaff, async (req, res) => {
+  try {
+    const an = anneeScolaireCourante();
+    const depuis = req.query.depuis ? new Date(req.query.depuis) : an.debut;
+
+    const comptes = await compterRetards({ depuis });
+    const ids = comptes.map(c => c._id);
+
+    const [etudiants, suivis] = await Promise.all([
+      Etudiant.find({ _id: { $in: ids }, hidden: { $ne: true } }).select(CHAMPS_ETUDIANT).lean(),
+      SuiviRetard.find({ etudiant: { $in: ids }, anneeScolaire: an.label }).lean()
+    ]);
+
+    const mapEtu = new Map(etudiants.map(e => [String(e._id), e]));
+    const mapSuivi = new Map(suivis.map(s => [String(s.etudiant), s]));
+
+    const liste = comptes
+      .filter(c => mapEtu.has(String(c._id)))
+      .map(c => {
+        const s = mapSuivi.get(String(c._id));
+        const traiteJusqua = s?.traiteJusqua || 0;
+        return {
+          etudiant: mapEtu.get(String(c._id)),
+          total: c.total,
+          minutes: c.minutes,
+          dernierRetard: c.dernier,
+          traiteJusqua,
+          enAttente: c.total > traiteJusqua,
+          suggestion: suggestionRetard(c.total),
+          derniereAction: s?.actions?.length ? s.actions[s.actions.length - 1] : null
+        };
+      })
+      .sort((a, b) => (b.enAttente - a.enAttente) || (b.total - a.total));
+
+    res.json({
+      anneeScolaire: an.label,
+      depuis,
+      resume: { eleves: liste.length, enAttente: liste.filter(l => l.enAttente).length },
+      etudiants: liste
+    });
+  } catch (err) {
+    console.error('❌ GET retards cumul:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Détail d'un élève : liste des retards + historique des actions
+// GET /api/retards/etudiant/:id
+app.get('/api/retards/etudiant/:id', authSuiviStaff, async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) return res.status(400).json({ message: 'ID invalide' });
+
+    const an = anneeScolaireCourante();
+    const [etudiant, retards, suivi, comptes] = await Promise.all([
+      Etudiant.findById(id).select(CHAMPS_ETUDIANT).lean(),
+      Presence.find({ etudiant: id, present: true, retardMinutes: { $gt: 0 }, dateSession: { $gte: an.debut } })
+        .sort({ dateSession: -1 })
+        .select('cours matiere nomProfesseur dateSession heure periode retardMinutes retardSansDuree remarque')
+        .lean(),
+      SuiviRetard.findOne({ etudiant: id, anneeScolaire: an.label }).lean(),
+      compterRetards({ etudiantIds: [id], depuis: an.debut })
+    ]);
+
+    if (!etudiant) return res.status(404).json({ message: 'Étudiant non trouvé' });
+
+    const total = comptes[0]?.total || 0;
+    res.json({
+      anneeScolaire: an.label,
+      etudiant,
+      total,
+      traiteJusqua: suivi?.traiteJusqua || 0,
+      enAttente: total > (suivi?.traiteJusqua || 0),
+      suggestion: suggestionRetard(total),
+      retards,
+      actions: (suivi?.actions || []).slice().reverse()
+    });
+  } catch (err) {
+    console.error('❌ GET retards étudiant:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Enregistrer une action disciplinaire (couvre tous les retards actuels de l'élève)
+// POST /api/retards/:etudiantId/action   body: { type, note }
+app.post('/api/retards/:etudiantId/action', authSuiviStaff, async (req, res) => {
+  try {
+    const { etudiantId } = req.params;
+    const { type, note } = req.body;
+
+    if (!mongoose.Types.ObjectId.isValid(etudiantId)) return res.status(400).json({ message: 'ID invalide' });
+    if (!['renvoi_eleve', 'avertissement', 'convocation_parents', 'autre'].includes(type)) {
+      return res.status(400).json({ message: "Type d'action invalide" });
+    }
+    if (type === 'autre' && !(note || '').trim()) {
+      return res.status(400).json({ message: "Précisez l'action dans la note" });
+    }
+
+    const an = anneeScolaireCourante();
+    const comptes = await compterRetards({ etudiantIds: [etudiantId], depuis: an.debut });
+    const total = comptes[0]?.total || 0;
+    if (total === 0) return res.status(400).json({ message: 'Cet élève n\'a aucun retard enregistré' });
+
+    const suivi = await SuiviRetard.findOneAndUpdate(
+      { etudiant: etudiantId, anneeScolaire: an.label },
+      {
+        $set: { traiteJusqua: total },
+        $push: {
+          actions: {
+            type,
+            numeroRetard: total,
+            note: (note || '').trim(),
+            date: new Date(),
+            parNom: req.user?.nom || req.user?.nomComplet || 'Inconnu',
+            parRole: req.userRole
+          }
+        }
+      },
+      { upsert: true, new: true }
+    );
+
+    res.status(201).json({ success: true, total, suivi });
+  } catch (err) {
+    console.error('❌ POST action retard:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// =====================================================================
+//  3) SUIVI DES ABSENTS (nom coloré tant que non traité)
+// =====================================================================
+
+// GET /api/absences/a-traiter?jours=30
+// -> enAttente : absences des jours PASSÉS (hier et avant) non documentées
+// -> traites   : absences déjà documentées dans la même période
+app.get('/api/absences/a-traiter', authSuiviStaff, async (req, res) => {
+  try {
+    const jours = Math.min(Math.max(parseInt(req.query.jours, 10) || 30, 1), 365);
+    const aujourdhui = jourMaroc();
+    const hier = jourMaroc(new Date(Date.now() - 86400000));
+    const depuisDate = new Date(Date.now() - (jours + 2) * 86400000);
+    const depuisStr = jourMaroc(depuisDate);
+
+    const rows = await Presence.aggregate([
+      { $match: { dateSession: { $gte: depuisDate } } },
+      { $addFields: {
+          jour: { $dateToString: { format: '%Y-%m-%d', date: '$dateSession', timezone: TZ_SUIVI } }
+      } },
+      { $match: { jour: { $lt: aujourdhui, $gte: depuisStr } } },
+      { $group: {
+          _id: { etudiant: '$etudiant', jour: '$jour' },
+          total: { $sum: 1 },
+          absentes: { $sum: { $cond: ['$present', 0, 1] } },
+          cours: { $push: { $cond: ['$present', null, '$cours'] } }
+      } },
+      { $match: { absentes: { $gt: 0 } } }
+    ]);
+
+    const ids = [...new Set(rows.map(r => String(r._id.etudiant)))];
+    const [etudiants, suivis] = await Promise.all([
+      Etudiant.find({ _id: { $in: ids }, hidden: { $ne: true }, actif: true }).select(CHAMPS_ETUDIANT).lean(),
+      SuiviAbsence.find({ etudiant: { $in: ids }, dateAbsence: { $gte: depuisStr } }).lean()
+    ]);
+
+    const mapEtu = new Map(etudiants.map(e => [String(e._id), e]));
+    const mapSuivi = new Map(suivis.map(s => [`${s.etudiant}_${s.dateAbsence}`, s]));
+
+    const items = rows
+      .filter(r => mapEtu.has(String(r._id.etudiant)))
+      .map(r => {
+        const jour = r._id.jour;
+        const s = mapSuivi.get(`${r._id.etudiant}_${jour}`);
+        return {
+          etudiant: mapEtu.get(String(r._id.etudiant)),
+          jour,
+          estHier: jour === hier,
+          joursDepuis: Math.round((new Date(aujourdhui) - new Date(jour)) / 86400000),
+          seancesAbsentes: r.absentes,
+          seancesTotal: r.total,
+          journeeComplete: r.absentes === r.total,
+          cours: [...new Set((r.cours || []).filter(Boolean))],
+          suivi: s && s.statut !== 'a_traiter'
+            ? { statut: s.statut, note: s.note, traiteParNom: s.traiteParNom, traiteLe: s.traiteLe }
+            : null
+        };
+      })
+      .sort((a, b) => b.jour.localeCompare(a.jour) ||
+                      a.etudiant.nomComplet.localeCompare(b.etudiant.nomComplet, 'fr'));
+
+    res.json({
+      aujourdhui,
+      hier,
+      jours,
+      enAttente: items.filter(i => !i.suivi),
+      traites: items.filter(i => i.suivi)
+    });
+  } catch (err) {
+    console.error('❌ GET absences à traiter:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// PUT /api/absences/traiter
+// body: { etudiantId, dates: ['2026-11-28', ...]  (ou dateAbsence), statut, note }
+// statut: 'certificat_medical' | 'engagement_signe' | 'autre' | 'a_traiter' (= annuler le traitement)
+app.put('/api/absences/traiter', authSuiviStaff, async (req, res) => {
+  try {
+    const { etudiantId, dates, dateAbsence, statut, note } = req.body;
+
+    if (!mongoose.Types.ObjectId.isValid(etudiantId)) return res.status(400).json({ message: 'etudiantId invalide' });
+    if (!['a_traiter', 'certificat_medical', 'engagement_signe', 'autre'].includes(statut)) {
+      return res.status(400).json({ message: 'Statut invalide' });
+    }
+
+    const liste = (Array.isArray(dates) ? dates : dateAbsence ? [dateAbsence] : [])
+      .filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d));
+    if (liste.length === 0) return res.status(400).json({ message: 'Aucune date valide' });
+
+    if (statut === 'a_traiter') {
+      await SuiviAbsence.deleteMany({ etudiant: etudiantId, dateAbsence: { $in: liste } });
+      return res.json({ success: true, annule: liste.length });
+    }
+
+    if (statut === 'autre' && !(note || '').trim()) {
+      return res.status(400).json({ message: "Précisez l'action dans la note" });
+    }
+
+    const parNom = req.user?.nom || req.user?.nomComplet || 'Inconnu';
+    await SuiviAbsence.bulkWrite(liste.map(d => ({
+      updateOne: {
+        filter: { etudiant: etudiantId, dateAbsence: d },
+        update: { $set: {
+          statut,
+          note: (note || '').trim(),
+          traiteParNom: parNom,
+          traiteParRole: req.userRole,
+          traiteLe: new Date()
+        } },
+        upsert: true
+      }
+    })));
+
+    res.json({ success: true, traites: liste.length });
+  } catch (err) {
+    console.error('❌ PUT absences traiter:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
 // GET /api/public/etudiants — liste des étudiants
 app.get('/api/public/etudiants', verifyPublicPassword, async (req, res) => {
   try {
@@ -4797,7 +5201,160 @@ app.get('/api/presences', authAdminOrInscripteurOrPaiementManager, async (req, r
     res.status(500).json({ error: err.message });
   }
 });
+// =====================================================================
+//  BLOC À COLLER DANS app.js — APRÈS le bloc "app-bloc-suivi.js"
+//  (il utilise ses helpers : authSuiviStaff, jourMaroc, anneeScolaireCourante,
+//   suggestionRetard, compterRetards, CHAMPS_ETUDIANT, SuiviRetard, SuiviAbsence)
+//  Et AVANT app.listen(...)
+//
+//  GET /api/suivi/jour?date=YYYY-MM-DD
+//  -> absences + retards d'UNE journée, avec le cumul de retards de chaque élève
+//  -> joursEnAttente : jours (30 derniers jours) qui ont encore des absences non validées
+// =====================================================================
+app.get('/api/suivi/jour', authSuiviStaff, async (req, res) => {
+  try {
+    const aujourdhui = jourMaroc();
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(req.query.date || '') ? req.query.date : aujourdhui;
 
+    // Fenêtre large autour du jour, puis filtre exact en heure du Maroc
+    const base = new Date(`${date}T12:00:00Z`);
+    const debut = new Date(base.getTime() - 36 * 3600 * 1000);
+    const fin = new Date(base.getTime() + 36 * 3600 * 1000);
+
+    const toutes = await Presence.find({ dateSession: { $gte: debut, $lte: fin } })
+      .select('etudiant cours matiere nomProfesseur dateSession heure periode present retardMinutes retardSansDuree remarque')
+      .lean();
+    const sessions = toutes.filter((p) => jourMaroc(p.dateSession) === date);
+
+    const parEtu = new Map();
+    for (const p of sessions) {
+      const k = String(p.etudiant);
+      if (!parEtu.has(k)) parEtu.set(k, []);
+      parEtu.get(k).push(p);
+    }
+
+    const concernes = [...parEtu.keys()].filter((id) =>
+      parEtu.get(id).some((p) => !p.present || p.retardMinutes > 0)
+    );
+    const idsRetard = concernes.filter((id) =>
+      parEtu.get(id).some((p) => p.present && p.retardMinutes > 0)
+    );
+
+    const an = anneeScolaireCourante();
+    const [etudiants, suivisAbs, comptes, suivisRet] = await Promise.all([
+      Etudiant.find({ _id: { $in: concernes }, hidden: { $ne: true } }).select(CHAMPS_ETUDIANT).lean(),
+      SuiviAbsence.find({ etudiant: { $in: concernes }, dateAbsence: date }).lean(),
+      idsRetard.length ? compterRetards({ etudiantIds: idsRetard, depuis: an.debut }) : [],
+      SuiviRetard.find({ etudiant: { $in: idsRetard }, anneeScolaire: an.label }).lean()
+    ]);
+
+    const mapEtu = new Map(etudiants.map((e) => [String(e._id), e]));
+    const mapAbs = new Map(suivisAbs.map((s) => [String(s.etudiant), s]));
+    const mapCompte = new Map(comptes.map((c) => [String(c._id), c]));
+    const mapRet = new Map(suivisRet.map((s) => [String(s.etudiant), s]));
+
+    const detail = (p) => ({
+      cours: p.cours,
+      matiere: p.matiere || '',
+      nomProfesseur: p.nomProfesseur || '',
+      heure: p.heure || '',
+      periode: p.periode || ''
+    });
+    const nomDe = (id) => mapEtu.get(id)?.nomComplet || '';
+
+    // ----- Absences du jour -----
+    const absences = concernes
+      .filter((id) => mapEtu.has(id))
+      .map((id) => {
+        const ps = parEtu.get(id);
+        const abs = ps.filter((p) => !p.present);
+        if (abs.length === 0) return null;
+        const s = mapAbs.get(id);
+        return {
+          etudiant: mapEtu.get(id),
+          seancesAbsentes: abs.length,
+          seancesTotal: ps.length,
+          journeeComplete: abs.length === ps.length,
+          details: abs.map(detail),
+          suivi: s && s.statut !== 'a_traiter'
+            ? { statut: s.statut, note: s.note, traiteParNom: s.traiteParNom, traiteLe: s.traiteLe }
+            : null
+        };
+      })
+      .filter(Boolean)
+      .sort((a, b) => (!!a.suivi - !!b.suivi) || a.etudiant.nomComplet.localeCompare(b.etudiant.nomComplet, 'fr'));
+
+    // ----- Retards du jour + cumul de l'année -----
+    const retards = idsRetard
+      .filter((id) => mapEtu.has(id))
+      .map((id) => {
+        const ps = parEtu.get(id).filter((p) => p.present && p.retardMinutes > 0);
+        const c = mapCompte.get(id);
+        const s = mapRet.get(id);
+        const total = c?.total || 0;
+        const traiteJusqua = s?.traiteJusqua || 0;
+        return {
+          etudiant: mapEtu.get(id),
+          details: ps.map((p) => ({
+            ...detail(p),
+            minutes: p.retardSansDuree ? 0 : p.retardMinutes,
+            sansDuree: !!p.retardSansDuree
+          })),
+          total,
+          enAttente: total > traiteJusqua,
+          suggestion: suggestionRetard(total),
+          derniereAction: s?.actions?.length ? s.actions[s.actions.length - 1] : null
+        };
+      })
+      .sort((a, b) => (b.enAttente - a.enAttente) || (b.total - a.total) ||
+                      nomDe(String(a.etudiant._id)).localeCompare(nomDe(String(b.etudiant._id)), 'fr'));
+
+    // ----- Autres jours avec des absences encore non validées (30 derniers jours) -----
+    const depuisAtt = new Date(Date.now() - 32 * 86400000);
+    const absRows = await Presence.find({ present: false, dateSession: { $gte: depuisAtt } })
+      .select('etudiant dateSession').lean();
+
+    const paires = new Map();
+    for (const p of absRows) {
+      const j = jourMaroc(p.dateSession);
+      if (j <= aujourdhui) paires.set(`${p.etudiant}|${j}`, { etudiant: String(p.etudiant), jour: j });
+    }
+    const idsAtt = [...new Set([...paires.values()].map((v) => v.etudiant))];
+    const [etuOk, traites] = idsAtt.length
+      ? await Promise.all([
+          Etudiant.find({ _id: { $in: idsAtt }, hidden: { $ne: true } }).select('_id').lean(),
+          SuiviAbsence.find({
+            etudiant: { $in: idsAtt },
+            dateAbsence: { $gte: jourMaroc(depuisAtt) },
+            statut: { $ne: 'a_traiter' }
+          }).select('etudiant dateAbsence').lean()
+        ])
+      : [[], []];
+    const okSet = new Set(etuOk.map((e) => String(e._id)));
+    const traiteSet = new Set(traites.map((t) => `${t.etudiant}|${t.dateAbsence}`));
+
+    const parJour = {};
+    for (const [k, v] of paires) {
+      if (!okSet.has(v.etudiant) || traiteSet.has(k)) continue;
+      parJour[v.jour] = (parJour[v.jour] || 0) + 1;
+    }
+    const joursEnAttente = Object.entries(parJour)
+      .map(([jour, nb]) => ({ jour, nb }))
+      .sort((a, b) => b.jour.localeCompare(a.jour));
+
+    res.json({
+      date,
+      aujourdhui,
+      nbPresencesJour: sessions.length, // 0 = aucune présence saisie ce jour-là
+      absences,
+      retards,
+      joursEnAttente
+    });
+  } catch (err) {
+    console.error('❌ GET suivi jour:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
 // ===== NOUVELLE ROUTE POUR STATISTIQUES ÉTUDIANT =====
 // Ajoutez cette nouvelle route dans app.js :
 

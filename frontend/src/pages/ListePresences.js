@@ -1,21 +1,35 @@
 import React, { useEffect, useState } from 'react';
-import { Calendar, Book, Eye, X, Users, Check, AlertCircle, FileText, Search, Filter, ChevronDown, User, Clock, Download, Edit, Trash2, Save, Archive } from 'lucide-react';
+import { Calendar, Book, Eye, X, FileText, Search, Filter, ChevronDown, User, Clock, Download, AlertCircle, Archive } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import * as XLSX from 'xlsx-js-style';
-import Sidebar from '../components/Sidebar'; // ✅ استيراد صحيح
+import Sidebar from '../components/Sidebar';
 import { clearAppCache } from '../utils/clearCache';
+import SessionDetailsModal from './SessionDetailsModal';
+
+// Recalcule les statistiques d'une session après modification/suppression
+const recalcSession = (sess) => {
+  const totalCount = sess.presences.length;
+  const presentCount = sess.presences.filter((p) => p.present).length;
+  const retardCount = sess.presences.filter((p) => p.present && (p.retardMinutes > 0 || p.retardSansDuree)).length;
+  return {
+    ...sess,
+    totalCount,
+    presentCount,
+    retardCount,
+    attendanceRate: totalCount > 0 ? Math.round((presentCount / totalCount) * 100) : 0
+  };
+};
 
 const ListePresences = () => {
   const navigate = useNavigate();
-  const [presences, setPresences] = useState([]);
   const [groupedSessions, setGroupedSessions] = useState([]);
   const [filteredSessions, setFilteredSessions] = useState([]);
   const [sessionActive, setSessionActive] = useState(null);
   const [loading, setLoading] = useState(true);
   const [moisScolaireFilter, setMoisScolaireFilter] = useState('');
-const [dateFrom, setDateFrom] = useState('');
-const [dateTo, setDateTo] = useState('');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
 
   // États pour les filtres
   const [searchTerm, setSearchTerm] = useState('');
@@ -24,19 +38,13 @@ const [dateTo, setDateTo] = useState('');
   const [presenceRateFilter, setPresenceRateFilter] = useState('');
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
   const [availableCours, setAvailableCours] = useState([]);
-  const [matiereFilter, setMatiereFilter] = useState(''); // 🆕 Nouveau filtre
-  const [periodeFilter, setPeriodeFilter] = useState(''); // 🆕 Nouveau filtre
-  const [availableMatieres, setAvailableMatieres] = useState([]); // 🆕
-  const [availablePeriodes, setAvailablePeriodes] = useState([]); // 🆕
-  const [professeurFilter, setProfesseurFilter] = useState(''); // 🆕 Nouveau filtre
-  const [availableProfesseurs, setAvailableProfesseurs] = useState([]); // 🆕
+  const [matiereFilter, setMatiereFilter] = useState('');
+  const [periodeFilter, setPeriodeFilter] = useState('');
+  const [availableMatieres, setAvailableMatieres] = useState([]);
+  const [availablePeriodes, setAvailablePeriodes] = useState([]);
+  const [professeurFilter, setProfesseurFilter] = useState('');
+  const [availableProfesseurs, setAvailableProfesseurs] = useState([]);
   const [showExportModal, setShowExportModal] = useState(false);
-  const [editingPresence, setEditingPresence] = useState(null);
-  const [editForm, setEditForm] = useState({
-    present: true,
-    retardMinutes: 0,
-    remarque: ''
-  });
   const [userRole, setUserRole] = useState('');
 
   useEffect(() => {
@@ -50,10 +58,10 @@ const [dateTo, setDateTo] = useState('');
 
         const data = res.data;
 
-        // Groupement par date + cours + matiere + nomProfesseur
+        // Groupement par date + cours + matiere + nomProfesseur + heure
         const grouped = {};
         for (let p of data) {
-const key = `${new Date(p.dateSession).toDateString()}_${p.cours}_${p.matiere || ''}_${p.nomProfesseur || ''}_${p.heure || ''}`;
+          const key = `${new Date(p.dateSession).toDateString()}_${p.cours}_${p.matiere || ''}_${p.nomProfesseur || ''}_${p.heure || ''}`;
           if (!grouped[key]) grouped[key] = [];
           grouped[key].push(p);
         }
@@ -62,22 +70,22 @@ const key = `${new Date(p.dateSession).toDateString()}_${p.cours}_${p.matiere ||
         const sessions = Object.entries(grouped).map(([key, values]) => {
           const [date, cours, matiere, nomProfesseur] = key.split('_');
           const presentCount = values.filter(p => p.present).length;
-          const retardCount = values.filter(p => p.present && p.retardMinutes > 0).length; // 🆕
+          const retardCount = values.filter(p => p.present && (p.retardMinutes > 0 || p.retardSansDuree)).length;
           const totalCount = values.length;
-          return { 
-            date, 
-            cours, 
+          return {
+            date,
+            cours,
             matiere,
             nomProfesseur,
             presences: values,
             presentCount,
-            retardCount, // 🆕
+            retardCount,
             totalCount,
             attendanceRate: totalCount > 0 ? Math.round((presentCount / totalCount) * 100) : 0
           };
-        }).sort((a, b) => new Date(b.date) - new Date(a.date)); // ✅ ترتيب تنازلي حسب التاريخ
+        }).sort((a, b) => new Date(b.date) - new Date(a.date));
 
-        // Extraire les cours, matières, périodes et professeurs uniques pour les filtres
+        // Valeurs uniques pour les filtres
         const uniqueCours = [...new Set(sessions.map(s => s.cours))];
         const uniqueMatieres = [...new Set(data.filter(p => p.matiere).map(p => p.matiere))];
         const uniquePeriodes = [...new Set(data.filter(p => p.periode).map(p => p.periode))];
@@ -111,30 +119,30 @@ const key = `${new Date(p.dateSession).toDateString()}_${p.cours}_${p.matiere ||
 
     // Filtre par recherche textuelle
     if (searchTerm) {
-      filtered = filtered.filter(session => 
+      filtered = filtered.filter(session =>
         session.cours.toLowerCase().includes(searchTerm.toLowerCase()) ||
         formatDate(session.date).toLowerCase().includes(searchTerm.toLowerCase())
       );
     }
-if (moisScolaireFilter) {
-  filtered = filtered.filter(session => {
-    const sessionDate = new Date(session.date);
-    const [filterYear, filterMonth] = moisScolaireFilter.split('-');
-    return (
-      sessionDate.getFullYear() === parseInt(filterYear) &&
-      sessionDate.getMonth() + 1 === parseInt(filterMonth)
-    );
-  });
-}
-if (dateFrom) {
-  const from = new Date(dateFrom);
-  filtered = filtered.filter(session => new Date(session.date) >= from);
-}
+    if (moisScolaireFilter) {
+      filtered = filtered.filter(session => {
+        const sessionDate = new Date(session.date);
+        const [filterYear, filterMonth] = moisScolaireFilter.split('-');
+        return (
+          sessionDate.getFullYear() === parseInt(filterYear) &&
+          sessionDate.getMonth() + 1 === parseInt(filterMonth)
+        );
+      });
+    }
+    if (dateFrom) {
+      const from = new Date(dateFrom);
+      filtered = filtered.filter(session => new Date(session.date) >= from);
+    }
 
-if (dateTo) {
-  const to = new Date(dateTo);
-  filtered = filtered.filter(session => new Date(session.date) <= to);
-}
+    if (dateTo) {
+      const to = new Date(dateTo);
+      filtered = filtered.filter(session => new Date(session.date) <= to);
+    }
 
     // Filtre par date
     if (dateFilter) {
@@ -165,560 +173,648 @@ if (dateTo) {
 
     // Filtre par matière
     if (matiereFilter && matiereFilter !== 'all') {
-      filtered = filtered.filter(session => 
+      filtered = filtered.filter(session =>
         session.presences.some(p => p.matiere === matiereFilter)
       );
     }
 
     // Filtre par période
     if (periodeFilter && periodeFilter !== 'all') {
-      filtered = filtered.filter(session => 
+      filtered = filtered.filter(session =>
         session.presences.some(p => p.periode === periodeFilter)
       );
     }
 
     // Filtre par professeur
     if (professeurFilter && professeurFilter !== 'all') {
-      filtered = filtered.filter(session => 
+      filtered = filtered.filter(session =>
         session.presences.some(p => p.nomProfesseur === professeurFilter)
       );
     }
 
-    setFilteredSessions(filtered.sort((a, b) => new Date(b.date) - new Date(a.date))); // ✅ ترتيب النتائج المفلترة أيضًا
+    setFilteredSessions(filtered.sort((a, b) => new Date(b.date) - new Date(a.date)));
   }, [
-  searchTerm,
-  dateFilter,
-  coursFilter,
-  presenceRateFilter,
-  matiereFilter,
-  periodeFilter,
-  professeurFilter,
-  moisScolaireFilter, // ✅ ضروري لتفعيل التصفية عند تغييره
-  dateFrom,            // ✅ مهم
-  dateTo,              // ✅ مهم
-  groupedSessions
-]);
+    searchTerm,
+    dateFilter,
+    coursFilter,
+    presenceRateFilter,
+    matiereFilter,
+    periodeFilter,
+    professeurFilter,
+    moisScolaireFilter,
+    dateFrom,
+    dateTo,
+    groupedSessions
+  ]);
+
   const formatDate = (d) => new Date(d).toLocaleDateString('fr-FR');
+
   const handleLogout = async () => {
     localStorage.removeItem('token');
     sessionStorage.clear();
     await clearAppCache();
     window.location.href = '/login';
   };
-// Fonctions pour gérer l'édition et suppression
-const handleDeletePresence = async (presenceId, sessionIndex, presenceIndex) => {
-  if (!window.confirm('Êtes-vous sûr de vouloir supprimer cette présence ?')) {
-    return;
-  }
-  try {
-    const token = localStorage.getItem('token');
-    await axios.delete(`/api/presences/${presenceId}`, {
-      headers: { Authorization: `Bearer ${token}` }
-    });
-    const updatedSessions = [...filteredSessions];
-    updatedSessions[sessionIndex].presences.splice(presenceIndex, 1);
-    updatedSessions[sessionIndex].totalCount--;
-    const presentCount = updatedSessions[sessionIndex].presences.filter(p => p.present).length;
-    const retardCount = updatedSessions[sessionIndex].presences.filter(p => p.present && p.retardMinutes > 0).length;
-    updatedSessions[sessionIndex].presentCount = presentCount;
-    updatedSessions[sessionIndex].retardCount = retardCount;
-    updatedSessions[sessionIndex].attendanceRate = 
-      updatedSessions[sessionIndex].totalCount > 0 ? 
-      Math.round((presentCount / updatedSessions[sessionIndex].totalCount) * 100) : 0;
-    setFilteredSessions(updatedSessions);
-    setGroupedSessions(updatedSessions);
-    if (sessionActive) {
-      setSessionActive(updatedSessions[sessionIndex]);
-    }
-    alert('Présence supprimée avec succès');
-  } catch (error) {
-    console.error('Erreur lors de la suppression:', error);
-    alert('Erreur lors de la suppression');
-  }
-};
-const handleEditPresence = (presence) => {
-  setEditingPresence(presence._id);
-  setEditForm({
-    present: presence.present,
-    retardMinutes: presence.retardMinutes || 0,
-    remarque: presence.remarque || ''
-  });
-};
-const handleSaveEdit = async (presenceId, sessionIndex, presenceIndex) => {
-  try {
-    const token = localStorage.getItem('token');
-    const response = await axios.put(
-      `/api/admin/presences/${presenceId}`,
-      editForm,
-      {
-        headers: { Authorization: `Bearer ${token}` }
-      }
+
+  // ===== Gestion des changements venant du modal (édition / suppression) =====
+  const appliquerChangement = (presenceId, transform) => {
+    const apply = (sessions) =>
+      sessions.map((sess) =>
+        sess.presences.some((p) => p._id === presenceId)
+          ? recalcSession({ ...sess, presences: transform(sess.presences) })
+          : sess
+      );
+    setGroupedSessions((prev) => apply(prev));
+    setFilteredSessions((prev) => apply(prev));
+    setSessionActive((prev) => (prev ? apply([prev])[0] : prev));
+  };
+
+  const handlePresenceUpdated = (maj) =>
+    appliquerChangement(maj._id, (ps) =>
+      ps.map((p) =>
+        p._id === maj._id
+          ? {
+              ...p,
+              present: maj.present,
+              retardMinutes: maj.retardMinutes,
+              retardSansDuree: !!maj.retardSansDuree,
+              remarque: maj.remarque
+            }
+          : p
+      )
     );
 
-    const updatedSessions = [...filteredSessions];
-    
-    // ❌ PROBLÈME : Cette ligne écrase tout l'objet, y compris les données de l'étudiant
-    // updatedSessions[sessionIndex].presences[presenceIndex] = {
-    //   ...updatedSessions[sessionIndex].presences[presenceIndex],
-    //   ...response.data
-    // };
+  const handlePresenceDeleted = (id) =>
+    appliquerChangement(id, (ps) => ps.filter((p) => p._id !== id));
 
-    // ✅ SOLUTION : Mettre à jour seulement les champs modifiés
-    updatedSessions[sessionIndex].presences[presenceIndex] = {
-      ...updatedSessions[sessionIndex].presences[presenceIndex],
-      present: response.data.present,
-      retardMinutes: response.data.retardMinutes,
-      remarque: response.data.remarque
-      // Garder les autres propriétés intactes (etudiant, _id, etc.)
+  const clearFilters = () => {
+    setSearchTerm('');
+    setDateFilter('');
+    setCoursFilter('');
+    setPresenceRateFilter('');
+    setMatiereFilter('');
+    setPeriodeFilter('');
+    setProfesseurFilter('');
+    setMoisScolaireFilter('');
+    setDateFrom('');
+    setDateTo('');
+  };
+
+  const formatHoraire = (heure, periode) => {
+    if (!heure && !periode) return 'Non spécifié';
+    if (!heure) return periode ? periode.charAt(0).toUpperCase() + periode.slice(1) : 'Non spécifié';
+    if (!periode) return heure;
+    return `${heure} (${periode.charAt(0).toUpperCase() + periode.slice(1)})`;
+  };
+
+  const getMoisOptions = () => {
+    const options = [];
+    const today = new Date();
+    const currentYear = today.getFullYear();
+
+    for (let y = currentYear - 1; y <= currentYear + 1; y++) {
+      for (let m = 0; m < 12; m++) {
+        const date = new Date(y, m);
+        const label = date.toLocaleString('fr-FR', { month: 'long', year: 'numeric' });
+        const value = `${y}-${String(m + 1).padStart(2, '0')}`;
+        options.push({ value, label });
+      }
+    }
+
+    return options;
+  };
+
+  // Fonction générale d'export Excel
+  const exportToExcel = (data, filename, sheetName = 'Présences') => {
+    const ws = XLSX.utils.json_to_sheet(data);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, sheetName);
+    XLSX.writeFile(wb, `${filename}.xlsx`);
+  };
+
+  // Export d'une journée : chaque classe en tableau séparé, sous-groupes (Prof + Période + Matière + Heure)
+  const exportDailyPresences = async (date, professorName = null, statusFilter = 'all', periodeFilter = '') => {
+    const isAllPeriode = !periodeFilter || periodeFilter === 'all';
+
+    const sessionsOfDay = filteredSessions.filter(session => {
+      const sessionDate = new Date(session.date).toDateString();
+      const filterDate = new Date(date).toDateString();
+      const periodeMatch = isAllPeriode || (session.presences[0]?.periode === periodeFilter);
+      const profMatch = !professorName || session.nomProfesseur === professorName;
+      return sessionDate === filterDate && profMatch && periodeMatch;
+    });
+
+    if (sessionsOfDay.length === 0) {
+      alert('Aucune donnée trouvée pour cette date');
+      return;
+    }
+
+    const getMainTitle = () => {
+      if (statusFilter === 'absent') return 'ABSENCES';
+      if (statusFilter === 'retard') return 'RETARDS';
+      if (statusFilter === 'absent_retard') return 'ABSENCES ET RETARDS';
+      return 'PRÉSENCES';
     };
 
-    // Recalculer les statistiques
-    const presentCount = updatedSessions[sessionIndex].presences.filter(p => p.present).length;
-    const retardCount = updatedSessions[sessionIndex].presences.filter(p => p.present && p.retardMinutes > 0).length;
-    
-    updatedSessions[sessionIndex].presentCount = presentCount;
-    updatedSessions[sessionIndex].retardCount = retardCount;
-    updatedSessions[sessionIndex].attendanceRate = 
-      updatedSessions[sessionIndex].totalCount > 0 ? 
-      Math.round((presentCount / updatedSessions[sessionIndex].totalCount) * 100) : 0;
-
-    setFilteredSessions(updatedSessions);
-    setGroupedSessions(updatedSessions);
-    
-    if (sessionActive) {
-      setSessionActive(updatedSessions[sessionIndex]);
-    }
-
-    setEditingPresence(null);
-    alert('Présence modifiée avec succès');
-  } catch (error) {
-    console.error('Erreur lors de la modification:', error);
-    alert('Erreur lors de la modification');
-  }
-};
-const handleCancelEdit = () => {
-  setEditingPresence(null);
-  setEditForm({
-    present: true,
-    retardMinutes: 0,
-    remarque: ''
-  });
-};
- const clearFilters = () => {
-  setSearchTerm('');
-  setDateFilter('');
-  setCoursFilter('');
-  setPresenceRateFilter('');
-  setMatiereFilter('');
-  setPeriodeFilter('');
-  setProfesseurFilter('');
-  setMoisScolaireFilter('');
-  setDateFrom('');
-  setDateTo('');
-};
-const formatHoraire = (heure, periode) => {
-  if (!heure && !periode) return 'Non spécifié';
-  if (!heure) return periode ? periode.charAt(0).toUpperCase() + periode.slice(1) : 'Non spécifié';
-  if (!periode) return heure;
-  return `${heure} (${periode.charAt(0).toUpperCase() + periode.slice(1)})`;
-};
-
-const getMoisOptions = () => {
-  const options = [];
-  const today = new Date();
-  const currentYear = today.getFullYear();
-
-  // نولد الشهور من أغسطس العام الماضي إلى يوليو العام القادم
-  for (let y = currentYear - 1; y <= currentYear + 1; y++) {
-    for (let m = 0; m < 12; m++) {
-      const date = new Date(y, m);
-      const label = date.toLocaleString('fr-FR', { month: 'long', year: 'numeric' });
-      const value = `${y}-${String(m + 1).padStart(2, '0')}`;
-      options.push({ value, label });
-    }
-  }
-
-  return options;
-};
-
-// Fonction générale d'export Excel
-const exportToExcel = (data, filename, sheetName = 'Présences') => {
-  const ws = XLSX.utils.json_to_sheet(data);
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, sheetName);
-  XLSX.writeFile(wb, `${filename}.xlsx`);
-};
-// 🆕 دالة للتصدير اليومي بجدول واضح
-// ✅ تصدير يوم واحد: كل "classe" في جدول مستقل داخل نفس الورقة
-// ✅ تصدير يوم واحد: داخل كل Classe كنقسم لجداول فرعية حسب (Prof + Période + Matière + Heure)
-// Fonction corrigée pour l'export avec styles
-const exportDailyPresences = async (date, professorName = null, statusFilter = 'all', periodeFilter = '') => {
-  const isAllPeriode = !periodeFilter || periodeFilter === 'all';
-
-  const sessionsOfDay = filteredSessions.filter(session => {
-    const sessionDate = new Date(session.date).toDateString();
-    const filterDate  = new Date(date).toDateString();
-    const periodeMatch = isAllPeriode || (session.presences[0]?.periode === periodeFilter);
-    const profMatch    = !professorName || session.nomProfesseur === professorName;
-    return sessionDate === filterDate && profMatch && periodeMatch;
-  });
-
-  if (sessionsOfDay.length === 0) {
-    alert('Aucune donnée trouvée pour cette date');
-    return;
-  }
-
-  // 🆕 Déterminer le titre selon le filtre
-  const getMainTitle = () => {
-    if (statusFilter === 'absent') return 'ABSENCES';
-    if (statusFilter === 'retard') return 'RETARDS';
-    if (statusFilter === 'absent_retard') return 'ABSENCES ET RETARDS';
-    return 'PRÉSENCES';
-  };
-
-  // 🆕 Message pour les classes vides
-  const getEmptyMessage = () => {
-    if (statusFilter === 'absent') return 'Aucune absence';
-    if (statusFilter === 'retard') return 'Aucun retard';
-    if (statusFilter === 'absent_retard') return 'Aucune absence ni retard';
-    return 'Aucune donnée';
-  };
-
-  const classes = {};
-  sessionsOfDay.forEach(s => {
-    if (!classes[s.cours]) classes[s.cours] = [];
-    classes[s.cours].push(s);
-  });
-
-  // ===== TRI PERSONNALISÉ PAR NIVEAU, FILIÈRE ET SUFFIXE =====
-  const levelOrder = {
-    "2BAC": 1,
-    "1BAC": 2,
-    "Tronc Commun": 3,
-    "3AC": 4,
-    "2AC": 5,
-    "1AC": 6
-  };
-
-  const filiereOrder = {
-    "PC": 1,
-    "Économie": 2,
-    "SC": 1,
-    "Lettres": 3
-  };
-
-  const getClassSortKey = (className) => {
-    let level = "";
-    let filiere = "";
-    let suffix = "";
-    
-    if (className.startsWith("2BAC")) {
-      level = "2BAC";
-      if (className.includes("PC")) {
-        filiere = "PC";
-        suffix = className.replace(/^2BAC\s*PC\s*/, "").trim();
-      } else if (className.includes("Économie")) {
-        filiere = "Économie";
-        suffix = className.replace(/^2BAC\s*Économie\s*/, "").trim();
-      } else {
-        filiere = "";
-        suffix = className.replace(/^2BAC\s*/, "").trim();
-      }
-    } else if (className.startsWith("1BAC")) {
-      level = "1BAC";
-      if (className.includes("SC")) {
-        filiere = "SC";
-        suffix = className.replace(/^1BAC\s*SC\s*/, "").trim();
-      } else if (className.includes("Économie")) {
-        filiere = "Économie";
-        suffix = className.replace(/^1BAC\s*Économie\s*/, "").trim();
-      } else if (className.includes("Lettres")) {
-        filiere = "Lettres";
-        suffix = className.replace(/^1BAC\s*Lettres\s*/, "").trim();
-      } else {
-        filiere = "";
-        suffix = className.replace(/^1BAC\s*/, "").trim();
-      }
-    } else if (className.startsWith("Tronc Commun")) {
-      level = "Tronc Commun";
-      filiere = "";
-      suffix = className.replace(/^Tronc Commun\s*/, "").trim();
-    } else if (className.startsWith("3AC")) {
-      level = "3AC";
-      filiere = "";
-      suffix = className.replace(/^3AC\s*/, "").trim();
-    } else if (className.startsWith("2AC")) {
-      level = "2AC";
-      filiere = "";
-      suffix = className.replace(/^2AC\s*/, "").trim();
-    } else if (className.startsWith("1AC")) {
-      level = "1AC";
-      filiere = "";
-      suffix = className.replace(/^1AC\s*/, "").trim();
-    } else {
-      level = className;
-      filiere = "";
-      suffix = "ZZZ";
-    }
-    
-    const levelPriority = levelOrder[level] || 999;
-    const filierePriority = filiereOrder[filiere] || 999;
-    
-    return { 
-      levelPriority, 
-      filierePriority,
-      filiere,
-      suffix: suffix || "A" 
+    const getEmptyMessage = () => {
+      if (statusFilter === 'absent') return 'Aucune absence';
+      if (statusFilter === 'retard') return 'Aucun retard';
+      if (statusFilter === 'absent_retard') return 'Aucune absence ni retard';
+      return 'Aucune donnée';
     };
-  };
 
-  // ===== NOUVEAU HEADER SANS DOUBLONS =====
-  const header = [
-    'Étudiant', 
-    'Statut', 
-    'Retard',
-    'Nb Absences', 
-    'Nb Retards',
-    'Tél Étudiant',
-    'Tél Mère', 
-    'Tél Père', 
-    'Remarque'
-  ];
-  
-  const colWidths = [
-    { wch: 28 }, // Étudiant
-    { wch: 10 }, // Statut
-    { wch: 8 },  // Retard
-    { wch: 12 }, // Nb Absences
-    { wch: 12 }, // Nb Retards
-    { wch: 15 }, // Tél Étudiant
-    { wch: 15 }, // Tél Mère
-    { wch: 15 }, // Tél Père
-    { wch: 40 }  // Remarque
-  ];
+    const classes = {};
+    sessionsOfDay.forEach(s => {
+      if (!classes[s.cours]) classes[s.cours] = [];
+      classes[s.cours].push(s);
+    });
 
-  const aoa = [];
-  const merges = [];
-  const colsCount = header.length;
+    // ===== TRI PERSONNALISÉ PAR NIVEAU, FILIÈRE ET SUFFIXE =====
+    const levelOrder = {
+      "2BAC": 1,
+      "1BAC": 2,
+      "Tronc Commun": 3,
+      "3AC": 4,
+      "2AC": 5,
+      "1AC": 6
+    };
 
-  const bigTitle = `${getMainTitle()} — ${formatDate(date)}${professorName ? ' — ' + professorName : ''}${!isAllPeriode ? ' — ' + periodeFilter : ''}`;
-  aoa.push([bigTitle, ...Array(colsCount - 1).fill('')]);
-  merges.push({ s: { r: 0, c: 0 }, e: { r: 0, c: colsCount - 1 } });
-  aoa.push(Array(colsCount).fill(''));
+    const filiereOrder = {
+      "PC": 1,
+      "Économie": 2,
+      "SC": 1,
+      "Lettres": 3
+    };
 
-  let currentRow = aoa.length;
-  const headerRows = [];
-  const titleRows = [0];
-  const classRows = [];
-  const subTitleRows = [];
-  const emptyMessageRows = []; // 🆕 Pour tracker les lignes "Aucune absence"
+    const getClassSortKey = (className) => {
+      let level = "";
+      let filiere = "";
+      let suffix = "";
 
-  // ===== FONCTION POUR RÉCUPÉRER LES STATISTIQUES D'UN ÉTUDIANT =====
-  const calculateStudentStats = async (etudiantId) => {
-    try {
-      const token = localStorage.getItem('token');
-      const response = await axios.get(`/api/presences/stats/${etudiantId}`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      if (className.startsWith("2BAC")) {
+        level = "2BAC";
+        if (className.includes("PC")) {
+          filiere = "PC";
+          suffix = className.replace(/^2BAC\s*PC\s*/, "").trim();
+        } else if (className.includes("Économie")) {
+          filiere = "Économie";
+          suffix = className.replace(/^2BAC\s*Économie\s*/, "").trim();
+        } else {
+          filiere = "";
+          suffix = className.replace(/^2BAC\s*/, "").trim();
+        }
+      } else if (className.startsWith("1BAC")) {
+        level = "1BAC";
+        if (className.includes("SC")) {
+          filiere = "SC";
+          suffix = className.replace(/^1BAC\s*SC\s*/, "").trim();
+        } else if (className.includes("Économie")) {
+          filiere = "Économie";
+          suffix = className.replace(/^1BAC\s*Économie\s*/, "").trim();
+        } else if (className.includes("Lettres")) {
+          filiere = "Lettres";
+          suffix = className.replace(/^1BAC\s*Lettres\s*/, "").trim();
+        } else {
+          filiere = "";
+          suffix = className.replace(/^1BAC\s*/, "").trim();
+        }
+      } else if (className.startsWith("Tronc Commun")) {
+        level = "Tronc Commun";
+        filiere = "";
+        suffix = className.replace(/^Tronc Commun\s*/, "").trim();
+      } else if (className.startsWith("3AC")) {
+        level = "3AC";
+        filiere = "";
+        suffix = className.replace(/^3AC\s*/, "").trim();
+      } else if (className.startsWith("2AC")) {
+        level = "2AC";
+        filiere = "";
+        suffix = className.replace(/^2AC\s*/, "").trim();
+      } else if (className.startsWith("1AC")) {
+        level = "1AC";
+        filiere = "";
+        suffix = className.replace(/^1AC\s*/, "").trim();
+      } else {
+        level = className;
+        filiere = "";
+        suffix = "ZZZ";
+      }
+
+      const levelPriority = levelOrder[level] || 999;
+      const filierePriority = filiereOrder[filiere] || 999;
+
       return {
-        nbAbsences: response.data.nbAbsences,
-        nbRetards: response.data.nbRetards
+        levelPriority,
+        filierePriority,
+        filiere,
+        suffix: suffix || "A"
       };
-    } catch (error) {
-      console.error('Erreur calcul stats:', error);
-      return { nbAbsences: 0, nbRetards: 0 };
-    }
-  };
+    };
 
-  // ===== TRI: D'ABORD PAR NIVEAU, PUIS PAR FILIÈRE, PUIS PAR SUFFIXE =====
-  const sortedClasses = Object.entries(classes).sort(([a], [b]) => {
-    const aKey = getClassSortKey(a);
-    const bKey = getClassSortKey(b);
-    
-    // 1. Comparer d'abord par niveau (2BAC, 1BAC, etc.)
-    if (aKey.levelPriority !== bKey.levelPriority) {
-      return aKey.levelPriority - bKey.levelPriority;
-    }
-    
-    // 2. Si même niveau, comparer par filière (PC avant Économie)
-    if (aKey.filierePriority !== bKey.filierePriority) {
-      return aKey.filierePriority - bKey.filierePriority;
-    }
-    
-    // 3. Si même niveau ET même filière, comparer par suffixe (A, B, C, D...)
-    return aKey.suffix.localeCompare(bKey.suffix, 'fr');
-  });
+    const header = [
+      'Étudiant',
+      'Statut',
+      'Retard',
+      'Nb Absences',
+      'Nb Retards',
+      'Tél Étudiant',
+      'Tél Mère',
+      'Tél Père',
+      'Remarque'
+    ];
 
-  // ===== TRAITEMENT ASYNCHRONE =====
-  try {
-    for (const [className, sessions] of sortedClasses) {
-      aoa.push([`CLASSE: ${className}`, ...Array(colsCount - 1).fill('')]);
-      classRows.push(currentRow);
-      merges.push({ s: { r: currentRow, c: 0 }, e: { r: currentRow, c: colsCount - 1 } });
-      currentRow++;
+    const colWidths = [
+      { wch: 28 },
+      { wch: 10 },
+      { wch: 8 },
+      { wch: 12 },
+      { wch: 12 },
+      { wch: 15 },
+      { wch: 15 },
+      { wch: 15 },
+      { wch: 40 }
+    ];
 
-      // Grouper par (Prof + Période + Matière + Heure)
-      const subGroups = {};
-      sessions.forEach(s => {
-        const prof   = s.nomProfesseur || 'N/A';
-        const periode= s.presences[0]?.periode || 'N/A';
-        const mat    = s.matiere || 'N/A';
-        const heure  = s.presences[0]?.heure || 'N/A';
-        const key = `${prof}||${periode}||${mat}||${heure}`;
-        if (!subGroups[key]) subGroups[key] = [];
-        subGroups[key].push(s);
-      });
+    const aoa = [];
+    const merges = [];
+    const colsCount = header.length;
 
-      for (const [key, groupSessions] of Object.entries(subGroups).sort(([ka],[kb]) => ka.localeCompare(kb,'fr'))) {
-        const [prof, periode, mat, heure] = key.split('||');
+    const bigTitle = `${getMainTitle()} — ${formatDate(date)}${professorName ? ' — ' + professorName : ''}${!isAllPeriode ? ' — ' + periodeFilter : ''}`;
+    aoa.push([bigTitle, ...Array(colsCount - 1).fill('')]);
+    merges.push({ s: { r: 0, c: 0 }, e: { r: 0, c: colsCount - 1 } });
+    aoa.push(Array(colsCount).fill(''));
 
-        // ===== SOUS-TITRE AVEC INFOS UNIQUES =====
-        aoa.push([`Prof: ${prof} — Période: ${periode} — Matière: ${mat} — Heure: ${heure} — Date: ${formatDate(date)}`, ...Array(colsCount - 1).fill('')]);
-        subTitleRows.push(currentRow);
+    let currentRow = aoa.length;
+    const headerRows = [];
+    const titleRows = [0];
+    const classRows = [];
+    const subTitleRows = [];
+    const emptyMessageRows = [];
+
+    // ===== STATISTIQUES D'UN ÉTUDIANT =====
+    const calculateStudentStats = async (etudiantId) => {
+      try {
+        const token = localStorage.getItem('token');
+        const response = await axios.get(`/api/presences/stats/${etudiantId}`, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        return {
+          nbAbsences: response.data.nbAbsences,
+          nbRetards: response.data.nbRetards
+        };
+      } catch (error) {
+        console.error('Erreur calcul stats:', error);
+        return { nbAbsences: 0, nbRetards: 0 };
+      }
+    };
+
+    // ===== TRI: NIVEAU, FILIÈRE, SUFFIXE =====
+    const sortedClasses = Object.entries(classes).sort(([a], [b]) => {
+      const aKey = getClassSortKey(a);
+      const bKey = getClassSortKey(b);
+
+      if (aKey.levelPriority !== bKey.levelPriority) {
+        return aKey.levelPriority - bKey.levelPriority;
+      }
+      if (aKey.filierePriority !== bKey.filierePriority) {
+        return aKey.filierePriority - bKey.filierePriority;
+      }
+      return aKey.suffix.localeCompare(bKey.suffix, 'fr');
+    });
+
+    try {
+      for (const [className, sessions] of sortedClasses) {
+        aoa.push([`CLASSE: ${className}`, ...Array(colsCount - 1).fill('')]);
+        classRows.push(currentRow);
         merges.push({ s: { r: currentRow, c: 0 }, e: { r: currentRow, c: colsCount - 1 } });
         currentRow++;
 
-        // 🆕 Compter les étudiants qui correspondent au filtre
-        let studentsAddedCount = 0;
-        const headerRowIndex = currentRow; // Sauvegarder l'index du header
+        // Grouper par (Prof + Période + Matière + Heure)
+        const subGroups = {};
+        sessions.forEach(s => {
+          const prof = s.nomProfesseur || 'N/A';
+          const periode = s.presences[0]?.periode || 'N/A';
+          const mat = s.matiere || 'N/A';
+          const heure = s.presences[0]?.heure || 'N/A';
+          const key = `${prof}||${periode}||${mat}||${heure}`;
+          if (!subGroups[key]) subGroups[key] = [];
+          subGroups[key].push(s);
+        });
 
-        // ===== HEADER DES COLONNES (ajouté provisoirement) =====
+        for (const [key, groupSessions] of Object.entries(subGroups).sort(([ka], [kb]) => ka.localeCompare(kb, 'fr'))) {
+          const [prof, periode, mat, heure] = key.split('||');
+
+          aoa.push([`Prof: ${prof} — Période: ${periode} — Matière: ${mat} — Heure: ${heure} — Date: ${formatDate(date)}`, ...Array(colsCount - 1).fill('')]);
+          subTitleRows.push(currentRow);
+          merges.push({ s: { r: currentRow, c: 0 }, e: { r: currentRow, c: colsCount - 1 } });
+          currentRow++;
+
+          let studentsAddedCount = 0;
+          const headerRowIndex = currentRow;
+
+          aoa.push([...header]);
+          headerRows.push(currentRow);
+          currentRow++;
+
+          for (const session of groupSessions.sort((a, b) => new Date(a.date) - new Date(b.date))) {
+            for (const p of session.presences) {
+              if (statusFilter === 'absent' && p.present) continue;
+              if (statusFilter === 'retard' && (!p.present || (p.retardMinutes || 0) === 0)) continue;
+              if (statusFilter === 'absent_retard' && (p.present && (p.retardMinutes || 0) === 0)) continue;
+
+              studentsAddedCount++;
+
+              const stats = await calculateStudentStats(p.etudiant?._id);
+
+              const token = localStorage.getItem('token');
+              let telMere = '—';
+              let telPere = '—';
+              let telEtudiant = '—';
+
+              try {
+                const etudiantResponse = await axios.get(`/api/etudiants/${p.etudiant?._id}`, {
+                  headers: { Authorization: `Bearer ${token}` }
+                });
+                telMere = etudiantResponse.data.telephoneMere || '—';
+                telPere = etudiantResponse.data.telephonePere || '—';
+                telEtudiant = etudiantResponse.data.telephoneEtudiant || '—';
+              } catch (error) {
+                console.error('Erreur récupération étudiant:', error);
+              }
+
+              aoa.push([
+                p.etudiant?.nomComplet || 'N/A',
+                p.present ? ((p.retardMinutes || 0) > 0 ? 'En retard' : 'Présent') : 'Absent',
+                p.retardMinutes || 0,
+                stats.nbAbsences,
+                stats.nbRetards,
+                telEtudiant,
+                telMere,
+                telPere,
+                p.remarque || ''
+              ]);
+              currentRow++;
+            }
+          }
+
+          // Si aucun étudiant ne correspond : remplacer le header par un message
+          if (studentsAddedCount === 0) {
+            aoa.splice(headerRowIndex, 1);
+            headerRows.pop();
+            currentRow--;
+
+            aoa.splice(headerRowIndex, 0, [getEmptyMessage(), ...Array(colsCount - 1).fill('')]);
+            emptyMessageRows.push(headerRowIndex);
+            merges.push({ s: { r: headerRowIndex, c: 0 }, e: { r: headerRowIndex, c: colsCount - 1 } });
+            currentRow++;
+          }
+
+          aoa.push(Array(colsCount).fill(''));
+          currentRow++;
+        }
+      }
+
+      // ===== CRÉATION DU FICHIER EXCEL =====
+      const ws = XLSX.utils.aoa_to_sheet(aoa);
+
+      const titleStyle = {
+        font: { bold: true, sz: 14, color: { rgb: "000000" } },
+        alignment: { horizontal: "center", vertical: "center" },
+        border: { bottom: { style: "medium", color: { rgb: "000000" } } }
+      };
+
+      const classStyle = {
+        font: { bold: true, sz: 12, color: { rgb: "000000" } },
+        fill: { fgColor: { rgb: "F5F5F5" } },
+        alignment: { horizontal: "left", vertical: "center" },
+        border: { bottom: { style: "thin", color: { rgb: "000000" } } }
+      };
+
+      const subTitleStyle = {
+        font: { bold: true, sz: 10, color: { rgb: "000000" } },
+        alignment: { horizontal: "left", vertical: "center" }
+      };
+
+      const headerStyle = {
+        font: { bold: true, sz: 10, color: { rgb: "000000" } },
+        alignment: { horizontal: "center", vertical: "center" },
+        border: {
+          top: { style: "thin", color: { rgb: "000000" } },
+          bottom: { style: "thin", color: { rgb: "000000" } },
+          left: { style: "thin", color: { rgb: "CCCCCC" } },
+          right: { style: "thin", color: { rgb: "CCCCCC" } }
+        }
+      };
+
+      const dataStyle = {
+        font: { sz: 9 },
+        alignment: { vertical: "center" },
+        border: {
+          top: { style: "hair", color: { rgb: "DDDDDD" } },
+          bottom: { style: "hair", color: { rgb: "DDDDDD" } },
+          left: { style: "hair", color: { rgb: "DDDDDD" } },
+          right: { style: "hair", color: { rgb: "DDDDDD" } }
+        }
+      };
+
+      const emptyMessageStyle = {
+        font: { italic: true, sz: 10, color: { rgb: "666666" } },
+        alignment: { horizontal: "center", vertical: "center" },
+        fill: { fgColor: { rgb: "F9F9F9" } }
+      };
+
+      for (let rowIndex = 0; rowIndex < aoa.length; rowIndex++) {
+        for (let colIndex = 0; colIndex < colsCount; colIndex++) {
+          const cellAddress = XLSX.utils.encode_cell({ r: rowIndex, c: colIndex });
+
+          if (!ws[cellAddress]) {
+            ws[cellAddress] = { t: 's', v: '' };
+          }
+
+          if (titleRows.includes(rowIndex)) {
+            ws[cellAddress].s = titleStyle;
+          } else if (classRows.includes(rowIndex)) {
+            ws[cellAddress].s = classStyle;
+          } else if (subTitleRows.includes(rowIndex)) {
+            ws[cellAddress].s = subTitleStyle;
+          } else if (emptyMessageRows.includes(rowIndex)) {
+            ws[cellAddress].s = emptyMessageStyle;
+          } else if (headerRows.includes(rowIndex)) {
+            ws[cellAddress].s = headerStyle;
+          } else if (aoa[rowIndex][0] && aoa[rowIndex][0] !== '') {
+            ws[cellAddress].s = dataStyle;
+          }
+        }
+      }
+
+      ws['!merges'] = merges;
+      ws['!cols'] = colWidths;
+      ws['!rows'] = [{ hpx: 24 }];
+      ws['!margins'] = { left: 0.5, right: 0.5, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 };
+      ws['!pageSetup'] = { orientation: 'landscape', fitToWidth: 1, fitToHeight: 0, paperSize: 9 };
+
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Présences Jour');
+
+      const statusSuffix = statusFilter !== 'all' ? `_${statusFilter}` : '';
+      const filename = `presences_${formatDate(date).replace(/\//g, '-')}_optimise${statusSuffix}`;
+
+      XLSX.writeFile(wb, `${filename}.xlsx`);
+    } catch (error) {
+      console.error('Erreur lors de l\'export:', error);
+      alert('Erreur lors de l\'export. Voir la console pour plus de détails.');
+    }
+  };
+
+  // Export présences par mois, toutes les classes dans une seule feuille
+  const exportMonthlyPresences = (month, year, statusFilter = 'all') => {
+    const monthSessions = filteredSessions.filter(session => {
+      const sessionDate = new Date(session.date);
+      return sessionDate.getMonth() + 1 === parseInt(month) &&
+             sessionDate.getFullYear() === parseInt(year);
+    });
+
+    if (monthSessions.length === 0) {
+      alert('Aucune donnée trouvée pour ce mois');
+      return;
+    }
+
+    const sessionsByClass = {};
+    monthSessions.forEach(session => {
+      if (!sessionsByClass[session.cours]) {
+        sessionsByClass[session.cours] = [];
+      }
+      sessionsByClass[session.cours].push(session);
+    });
+
+    const header = [
+      'Date', 'Matière', 'Professeur', 'Période', 'Heure',
+      'Étudiant', 'Statut', 'Retard (min)', 'Remarque',
+      'Total Étudiants', 'Taux Présence'
+    ];
+    const colWidths = [
+      { wch: 11 }, { wch: 16 }, { wch: 18 }, { wch: 10 }, { wch: 10 },
+      { wch: 28 }, { wch: 12 }, { wch: 12 }, { wch: 40 },
+      { wch: 15 }, { wch: 15 }
+    ];
+
+    const aoa = [];
+    const merges = [];
+    const colsCount = header.length;
+
+    const monthName = new Date(year, month - 1).toLocaleString('fr-FR', { month: 'long' });
+    const statusSuffix = statusFilter === 'absent' ? ' - ABSENTS SEULEMENT' :
+                        statusFilter === 'retard' ? ' - RETARDS SEULEMENT' :
+                        statusFilter === 'absent_retard' ? ' - ABSENTS ET RETARDS' : '';
+    const bigTitle = `PRÉSENCES MENSUELLES - ${monthName.toUpperCase()} ${year}${statusSuffix}`;
+
+    aoa.push([bigTitle, ...Array(colsCount - 1).fill('')]);
+    merges.push({ s: { r: 0, c: 0 }, e: { r: 0, c: colsCount - 1 } });
+    aoa.push(Array(colsCount).fill(''));
+
+    let currentRow = aoa.length;
+    const titleRows = [0];
+    const classRows = [];
+    const headerRows = [];
+
+    Object.entries(sessionsByClass)
+      .sort(([a], [b]) => a.localeCompare(b, 'fr'))
+      .forEach(([className, sessions], classIdx) => {
+        if (classIdx > 0) {
+          aoa.push(Array(colsCount).fill(''));
+          currentRow++;
+        }
+
+        aoa.push([`CLASSE: ${className}`, ...Array(colsCount - 1).fill('')]);
+        classRows.push(currentRow);
+        merges.push({ s: { r: currentRow, c: 0 }, e: { r: currentRow, c: colsCount - 1 } });
+        currentRow++;
+
         aoa.push([...header]);
         headerRows.push(currentRow);
         currentRow++;
 
-        // ===== TRAITEMENT DES ÉTUDIANTS =====
-        for (const session of groupSessions.sort((a,b) => new Date(a.date) - new Date(b.date))) {
-          for (const p of session.presences) {
-            // Filtrer selon le statut
-            if (statusFilter === 'absent' && p.present) continue;
-            if (statusFilter === 'retard' && (!p.present || (p.retardMinutes || 0) === 0)) continue;
-            if (statusFilter === 'absent_retard' && (p.present && (p.retardMinutes || 0) === 0)) continue;
+        sessions.sort((a, b) => new Date(a.date) - new Date(b.date));
 
-            studentsAddedCount++; // 🆕 Incrémenter le compteur
-
-            // ===== RÉCUPÉRER LES STATISTIQUES =====
-            const stats = await calculateStudentStats(p.etudiant?._id);
-            
-            // ===== RÉCUPÉRER LES INFOS COMPLÈTES DE L'ÉTUDIANT =====
-            const token = localStorage.getItem('token');
-            let telMere = '—';
-            let telPere = '—';
-            let telEtudiant = '—';
-            
-            try {
-              const etudiantResponse = await axios.get(`/api/etudiants/${p.etudiant?._id}`, {
-                headers: { Authorization: `Bearer ${token}` }
-              });
-              telMere = etudiantResponse.data.telephoneMere || '—';
-              telPere = etudiantResponse.data.telephonePere || '—';
-              telEtudiant = etudiantResponse.data.telephoneEtudiant || '—';
-            } catch (error) {
-              console.error('Erreur récupération étudiant:', error);
+        sessions.forEach(session => {
+          session.presences.forEach(p => {
+            let includeStudent = true;
+            if (statusFilter === 'absent' && p.present) {
+              includeStudent = false;
+            } else if (statusFilter === 'retard' && (!p.present || p.retardMinutes === 0)) {
+              includeStudent = false;
+            } else if (statusFilter === 'absent_retard' && (p.present && (p.retardMinutes || 0) === 0)) {
+              includeStudent = false;
             }
+            if (includeStudent) {
+              aoa.push([
+                formatDate(session.date),
+                session.matiere || 'N/A',
+                session.nomProfesseur || 'N/A',
+                session.presences[0]?.periode || 'N/A',
+                session.presences[0]?.heure || 'N/A',
+                p.etudiant?.nomComplet || 'N/A',
+                p.present ? (p.retardMinutes > 0 ? 'En retard' : 'Présent') : 'Absent',
+                p.retardMinutes || 0,
+                p.remarque || '',
+                session.totalCount,
+                `${session.attendanceRate}%`
+              ]);
+              currentRow++;
+            }
+          });
+        });
+      });
 
-            aoa.push([
-              p.etudiant?.nomComplet || 'N/A',
-              p.present ? ((p.retardMinutes || 0) > 0 ? 'En retard' : 'Présent') : 'Absent',
-              p.retardMinutes || 0,
-              stats.nbAbsences,
-              stats.nbRetards,
-              telEtudiant,
-              telMere,
-              telPere,
-              p.remarque || ''
-            ]);
-            currentRow++;
-          }
-        }
-
-        // 🆕 Si aucun étudiant n'a été ajouté, remplacer le header par le message
-        if (studentsAddedCount === 0) {
-          // Supprimer le header
-          aoa.splice(headerRowIndex, 1);
-          headerRows.pop(); // Retirer de la liste des headers
-          currentRow--;
-
-          // Ajouter le message "Aucune absence"
-          aoa.splice(headerRowIndex, 0, [getEmptyMessage(), ...Array(colsCount - 1).fill('')]);
-          emptyMessageRows.push(headerRowIndex);
-          merges.push({ s: { r: headerRowIndex, c: 0 }, e: { r: headerRowIndex, c: colsCount - 1 } });
-          currentRow++;
-        }
-
-        aoa.push(Array(colsCount).fill(''));
-        currentRow++;
-      }
-    }
-
-    // ===== CRÉATION DU FICHIER EXCEL =====
     const ws = XLSX.utils.aoa_to_sheet(aoa);
-    
-    // ===== STYLES OPTIMISÉS =====
+
     const titleStyle = {
-      font: { bold: true, sz: 14, color: { rgb: "000000" } },
-      alignment: { horizontal: "center", vertical: "center" },
-      border: { bottom: { style: "medium", color: { rgb: "000000" } } }
+      font: { bold: true, sz: 16, color: { rgb: "FFFFFF" } },
+      fill: { fgColor: { rgb: "000000" } },
+      alignment: { horizontal: "center", vertical: "center" }
     };
 
     const classStyle = {
-      font: { bold: true, sz: 12, color: { rgb: "000000" } },
-      fill: { fgColor: { rgb: "F5F5F5" } },
-      alignment: { horizontal: "left", vertical: "center" },
-      border: { bottom: { style: "thin", color: { rgb: "000000" } } }
-    };
-
-    const subTitleStyle = {
-      font: { bold: true, sz: 10, color: { rgb: "000000" } },
+      font: { bold: true, sz: 14, color: { rgb: "FFFFFF" } },
+      fill: { fgColor: { rgb: "333333" } },
       alignment: { horizontal: "left", vertical: "center" }
     };
 
     const headerStyle = {
-      font: { bold: true, sz: 10, color: { rgb: "000000" } },
+      font: { bold: true, sz: 11, color: { rgb: "FFFFFF" } },
+      fill: { fgColor: { rgb: "000000" } },
       alignment: { horizontal: "center", vertical: "center" },
       border: {
-        top: { style: "thin", color: { rgb: "000000" } },
-        bottom: { style: "thin", color: { rgb: "000000" } },
+        top: { style: "thin", color: { rgb: "FFFFFF" } },
+        bottom: { style: "thin", color: { rgb: "FFFFFF" } },
+        left: { style: "thin", color: { rgb: "FFFFFF" } },
+        right: { style: "thin", color: { rgb: "FFFFFF" } }
+      }
+    };
+
+    const dataStyle = {
+      font: { sz: 10 },
+      alignment: { vertical: "center" },
+      border: {
+        top: { style: "thin", color: { rgb: "CCCCCC" } },
+        bottom: { style: "thin", color: { rgb: "CCCCCC" } },
         left: { style: "thin", color: { rgb: "CCCCCC" } },
         right: { style: "thin", color: { rgb: "CCCCCC" } }
       }
     };
 
-    const dataStyle = {
-      font: { sz: 9 },
-      alignment: { vertical: "center" },
-      border: {
-        top: { style: "hair", color: { rgb: "DDDDDD" } },
-        bottom: { style: "hair", color: { rgb: "DDDDDD" } },
-        left: { style: "hair", color: { rgb: "DDDDDD" } },
-        right: { style: "hair", color: { rgb: "DDDDDD" } }
-      }
-    };
-
-    // 🆕 Style pour les messages "Aucune absence"
-    const emptyMessageStyle = {
-      font: { italic: true, sz: 10, color: { rgb: "666666" } },
-      alignment: { horizontal: "center", vertical: "center" },
-      fill: { fgColor: { rgb: "F9F9F9" } }
-    };
-
-    // ===== APPLICATION DES STYLES =====
     for (let rowIndex = 0; rowIndex < aoa.length; rowIndex++) {
       for (let colIndex = 0; colIndex < colsCount; colIndex++) {
         const cellAddress = XLSX.utils.encode_cell({ r: rowIndex, c: colIndex });
-        
+
         if (!ws[cellAddress]) {
           ws[cellAddress] = { t: 's', v: '' };
         }
-        
+
         if (titleRows.includes(rowIndex)) {
           ws[cellAddress].s = titleStyle;
         } else if (classRows.includes(rowIndex)) {
           ws[cellAddress].s = classStyle;
-        } else if (subTitleRows.includes(rowIndex)) {
-          ws[cellAddress].s = subTitleStyle;
-        } else if (emptyMessageRows.includes(rowIndex)) { // 🆕 Style pour "Aucune absence"
-          ws[cellAddress].s = emptyMessageStyle;
         } else if (headerRows.includes(rowIndex)) {
           ws[cellAddress].s = headerStyle;
         } else if (aoa[rowIndex][0] && aoa[rowIndex][0] !== '') {
@@ -729,108 +825,125 @@ const exportDailyPresences = async (date, professorName = null, statusFilter = '
 
     ws['!merges'] = merges;
     ws['!cols'] = colWidths;
-    ws['!rows'] = [{ hpx: 24 }];
+    ws['!rows'] = [{ hpx: 28 }];
     ws['!margins'] = { left: 0.5, right: 0.5, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 };
     ws['!pageSetup'] = { orientation: 'landscape', fitToWidth: 1, fitToHeight: 0, paperSize: 9 };
 
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Présences Jour');
+    XLSX.utils.book_append_sheet(wb, ws, 'Présences par Classe');
 
-    const statusSuffix = statusFilter !== 'all' ? `_${statusFilter}` : '';
-    const filename = `presences_${formatDate(date).replace(/\//g, '-')}_optimise${statusSuffix}`;
-    
+    const statusSuffixFile = statusFilter === 'absent' ? '_absents' :
+                             statusFilter === 'retard' ? '_retards' :
+                             statusFilter === 'absent_retard' ? '_absents_retards' : '';
+    const filename = `presences_${monthName}_${year}${statusSuffixFile}`;
     XLSX.writeFile(wb, `${filename}.xlsx`);
-  } catch (error) {
-    console.error('Erreur lors de l\'export:', error);
-    alert('Erreur lors de l\'export. Voir la console pour plus de détails.');
-  }
-};
-// Export présences par mois avec toutes les classes dans une seule page
-// Export présences par mois avec toutes les classes dans une seule page - VERSION STYLÉE
-const exportMonthlyPresences = (month, year, statusFilter = 'all') => {
-  const monthSessions = filteredSessions.filter(session => {
-    const sessionDate = new Date(session.date);
-    return sessionDate.getMonth() + 1 === parseInt(month) && 
-           sessionDate.getFullYear() === parseInt(year);
-  });
+  };
 
-  if (monthSessions.length === 0) {
-    alert('Aucune donnée trouvée pour ce mois');
-    return;
-  }
+  // Export mensuel avec résumé général et détails
+  const exportMonthlyPresencesWithSummary = (month, year) => {
+    const monthSessions = filteredSessions.filter(session => {
+      const sessionDate = new Date(session.date);
+      return sessionDate.getMonth() + 1 === parseInt(month) &&
+             sessionDate.getFullYear() === parseInt(year);
+    });
 
-  // Grouper par classe
-  const sessionsByClass = {};
-  monthSessions.forEach(session => {
-    if (!sessionsByClass[session.cours]) {
-      sessionsByClass[session.cours] = [];
+    if (monthSessions.length === 0) {
+      alert('Aucune donnée trouvée pour ce mois');
+      return;
     }
-    sessionsByClass[session.cours].push(session);
-  });
 
-  const header = [
-    'Date', 'Matière', 'Professeur', 'Période', 'Heure', 
-    'Étudiant', 'Statut', 'Retard (min)', 'Remarque', 
-    'Total Étudiants', 'Taux Présence'
-  ];
-  const colWidths = [
-    { wch: 11 }, { wch: 16 }, { wch: 18 }, { wch: 10 }, { wch: 10 },
-    { wch: 28 }, { wch: 12 }, { wch: 12 }, { wch: 40 },
-    { wch: 15 }, { wch: 15 }
-  ];
-
-  const aoa = [];
-  const merges = [];
-  const colsCount = header.length;
-
-  // Titre principal
-  const monthName = new Date(year, month - 1).toLocaleString('fr-FR', { month: 'long' });
-  const statusSuffix = statusFilter === 'absent' ? ' - ABSENTS SEULEMENT' : 
-                      statusFilter === 'retard' ? ' - RETARDS SEULEMENT' : '';
-  const bigTitle = `PRÉSENCES MENSUELLES - ${monthName.toUpperCase()} ${year}${statusSuffix}`;
-  
-  aoa.push([bigTitle, ...Array(colsCount - 1).fill('')]);
-  merges.push({ s: { r: 0, c: 0 }, e: { r: 0, c: colsCount - 1 } });
-  aoa.push(Array(colsCount).fill(''));
-
-  let currentRow = aoa.length;
-  const titleRows = [0];
-  const classRows = [];
-  const headerRows = [];
-
-  Object.entries(sessionsByClass)
-    .sort(([a],[b]) => a.localeCompare(b,'fr'))
-    .forEach(([className, sessions], classIdx, classArr) => {
-      // Ajouter un séparateur de classe (sauf pour la première)
-      if (classIdx > 0) {
-        aoa.push(Array(colsCount).fill(''));
-        currentRow++;
+    const sessionsByClass = {};
+    monthSessions.forEach(session => {
+      if (!sessionsByClass[session.cours]) {
+        sessionsByClass[session.cours] = [];
       }
+      sessionsByClass[session.cours].push(session);
+    });
 
-      // Ajouter l'en-tête de classe
-      aoa.push([`CLASSE: ${className}`, ...Array(colsCount - 1).fill('')]);
-      classRows.push(currentRow);
-      merges.push({ s: { r: currentRow, c: 0 }, e: { r: currentRow, c: colsCount - 1 } });
+    const colsCount = 9;
+    const colWidths = [
+      { wch: 18 }, { wch: 12 }, { wch: 15 }, { wch: 15 }, { wch: 15 },
+      { wch: 12 }, { wch: 28 }, { wch: 12 }, { wch: 40 }
+    ];
+
+    const aoa = [];
+    const merges = [];
+
+    const monthName = new Date(year, month - 1).toLocaleString('fr-FR', { month: 'long' });
+    aoa.push([`RAPPORT MENSUEL - ${monthName.toUpperCase()} ${year}`, ...Array(colsCount - 1).fill('')]);
+    merges.push({ s: { r: 0, c: 0 }, e: { r: 0, c: colsCount - 1 } });
+    aoa.push(Array(colsCount).fill(''));
+
+    let currentRow = aoa.length;
+    const titleRows = [0];
+    const sectionRows = [];
+    const headerRows = [];
+    const classRows = [];
+
+    // Section RÉSUMÉ GÉNÉRAL
+    aoa.push(['RÉSUMÉ GÉNÉRAL', ...Array(colsCount - 1).fill('')]);
+    sectionRows.push(currentRow);
+    merges.push({ s: { r: currentRow, c: 0 }, e: { r: currentRow, c: colsCount - 1 } });
+    currentRow++;
+
+    const summaryHeaders = ['Classe', 'Nb Sessions', 'Moy. Étudiants', 'Total Présences', 'Total Absences', 'Total Retards', 'Taux Moyen Présence', '', ''];
+    aoa.push(summaryHeaders);
+    headerRows.push(currentRow);
+    currentRow++;
+
+    Object.entries(sessionsByClass).forEach(([className, sessions]) => {
+      const totalSessions = sessions.length;
+      const totalStudents = sessions.reduce((sum, s) => sum + s.totalCount, 0);
+      const totalPresents = sessions.reduce((sum, s) => sum + s.presentCount, 0);
+      const totalRetards = sessions.reduce((sum, s) => sum + s.retardCount, 0);
+      const avgAttendance = totalStudents > 0 ? Math.round((totalPresents / totalStudents) * 100) : 0;
+
+      aoa.push([
+        className,
+        totalSessions,
+        Math.round(totalStudents / totalSessions),
+        totalPresents,
+        totalStudents - totalPresents,
+        totalRetards,
+        `${avgAttendance}%`,
+        '',
+        ''
+      ]);
       currentRow++;
+    });
 
-      // Ajouter l'en-tête des colonnes
-      aoa.push([...header]);
-      headerRows.push(currentRow);
-      currentRow++;
+    aoa.push(Array(colsCount).fill(''));
+    currentRow++;
 
-      // Trier les sessions par date
-      sessions.sort((a, b) => new Date(a.date) - new Date(b.date));
-      
-      // Ajouter les données de la classe avec filtre de statut
-      sessions.forEach(session => {
-        session.presences.forEach(p => {
-          let includeStudent = true;
-          if (statusFilter === 'absent' && p.present) {
-            includeStudent = false;
-          } else if (statusFilter === 'retard' && (!p.present || p.retardMinutes === 0)) {
-            includeStudent = false;
-          }
-          if (includeStudent) {
+    // Section DÉTAILS PAR CLASSE
+    aoa.push(['DÉTAILS PAR CLASSE', ...Array(colsCount - 1).fill('')]);
+    sectionRows.push(currentRow);
+    merges.push({ s: { r: currentRow, c: 0 }, e: { r: currentRow, c: colsCount - 1 } });
+    currentRow++;
+
+    const detailHeaders = ['Date', 'Matière', 'Professeur', 'Période', 'Heure', 'Étudiant', 'Statut', 'Retard (min)', 'Remarque'];
+
+    Object.entries(sessionsByClass)
+      .sort(([a], [b]) => a.localeCompare(b, 'fr'))
+      .forEach(([className, sessions], classIdx) => {
+        if (classIdx > 0) {
+          aoa.push(Array(colsCount).fill(''));
+          currentRow++;
+        }
+
+        aoa.push([`CLASSE: ${className}`, ...Array(colsCount - 1).fill('')]);
+        classRows.push(currentRow);
+        merges.push({ s: { r: currentRow, c: 0 }, e: { r: currentRow, c: colsCount - 1 } });
+        currentRow++;
+
+        aoa.push([...detailHeaders]);
+        headerRows.push(currentRow);
+        currentRow++;
+
+        sessions.sort((a, b) => new Date(a.date) - new Date(b.date));
+
+        sessions.forEach(session => {
+          session.presences.forEach(p => {
             aoa.push([
               formatDate(session.date),
               session.matiere || 'N/A',
@@ -840,412 +953,191 @@ const exportMonthlyPresences = (month, year, statusFilter = 'all') => {
               p.etudiant?.nomComplet || 'N/A',
               p.present ? (p.retardMinutes > 0 ? 'En retard' : 'Présent') : 'Absent',
               p.retardMinutes || 0,
-              p.remarque || '',
-              session.totalCount,
-              `${session.attendanceRate}%`
+              p.remarque || ''
             ]);
             currentRow++;
-          }
+          });
         });
+      });
+
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+
+    const titleStyle = {
+      font: { bold: true, sz: 16, color: { rgb: "FFFFFF" } },
+      fill: { fgColor: { rgb: "000000" } },
+      alignment: { horizontal: "center", vertical: "center" }
+    };
+
+    const classStyle = {
+      font: { bold: true, sz: 14, color: { rgb: "FFFFFF" } },
+      fill: { fgColor: { rgb: "333333" } },
+      alignment: { horizontal: "left", vertical: "center" }
+    };
+
+    const headerStyle = {
+      font: { bold: true, sz: 11, color: { rgb: "FFFFFF" } },
+      fill: { fgColor: { rgb: "000000" } },
+      alignment: { horizontal: "center", vertical: "center" },
+      border: {
+        top: { style: "thin", color: { rgb: "FFFFFF" } },
+        bottom: { style: "thin", color: { rgb: "FFFFFF" } },
+        left: { style: "thin", color: { rgb: "FFFFFF" } },
+        right: { style: "thin", color: { rgb: "FFFFFF" } }
+      }
+    };
+
+    const dataStyle = {
+      font: { sz: 10 },
+      alignment: { vertical: "center" },
+      border: {
+        top: { style: "thin", color: { rgb: "CCCCCC" } },
+        bottom: { style: "thin", color: { rgb: "CCCCCC" } },
+        left: { style: "thin", color: { rgb: "CCCCCC" } },
+        right: { style: "thin", color: { rgb: "CCCCCC" } }
+      }
+    };
+
+    for (let rowIndex = 0; rowIndex < aoa.length; rowIndex++) {
+      for (let colIndex = 0; colIndex < colsCount; colIndex++) {
+        const cellAddress = XLSX.utils.encode_cell({ r: rowIndex, c: colIndex });
+
+        if (!ws[cellAddress]) {
+          ws[cellAddress] = { t: 's', v: '' };
+        }
+
+        if (titleRows.includes(rowIndex)) {
+          ws[cellAddress].s = titleStyle;
+        } else if (classRows.includes(rowIndex) || sectionRows.includes(rowIndex)) {
+          ws[cellAddress].s = classStyle;
+        } else if (headerRows.includes(rowIndex)) {
+          ws[cellAddress].s = headerStyle;
+        } else if (aoa[rowIndex][0] && aoa[rowIndex][0] !== '') {
+          ws[cellAddress].s = dataStyle;
+        }
+      }
+    }
+
+    ws['!merges'] = merges;
+    ws['!cols'] = colWidths;
+    ws['!rows'] = [{ hpx: 28 }];
+    ws['!margins'] = { left: 0.5, right: 0.5, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 };
+    ws['!pageSetup'] = { orientation: 'landscape', fitToWidth: 1, fitToHeight: 0, paperSize: 9 };
+
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Rapport Mensuel');
+
+    const filename = `presences_${monthName}_${year}_rapport_complet`;
+    XLSX.writeFile(wb, `${filename}.xlsx`);
+  };
+
+  // Export par professeur
+  const exportByProfessor = (professorName) => {
+    const professorSessions = filteredSessions.filter(session =>
+      session.nomProfesseur === professorName
+    );
+
+    if (professorSessions.length === 0) {
+      alert('Aucune donnée trouvée pour ce professeur');
+      return;
+    }
+
+    const header = ['Date', 'Classe', 'Matière', 'Étudiant', 'Statut', 'Retard (min)', 'Remarque'];
+    const colWidths = [
+      { wch: 11 }, { wch: 18 }, { wch: 16 }, { wch: 28 },
+      { wch: 12 }, { wch: 12 }, { wch: 40 }
+    ];
+    const colsCount = header.length;
+
+    const aoa = [];
+    const merges = [];
+
+    aoa.push([`PRÉSENCES DE ${professorName}`, ...Array(colsCount - 1).fill('')]);
+    merges.push({ s: { r: 0, c: 0 }, e: { r: 0, c: colsCount - 1 } });
+    aoa.push(Array(colsCount).fill(''));
+
+    aoa.push([...header]);
+
+    professorSessions.forEach(session => {
+      session.presences.forEach(p => {
+        aoa.push([
+          formatDate(session.date),
+          session.cours,
+          session.matiere || 'N/A',
+          p.etudiant?.nomComplet || 'N/A',
+          p.present ? (p.retardMinutes > 0 ? 'En retard' : 'Présent') : 'Absent',
+          p.retardMinutes || 0,
+          p.remarque || ''
+        ]);
       });
     });
 
-  // Création de la feuille avec styles
-  const ws = XLSX.utils.aoa_to_sheet(aoa);
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
 
-  // Styles
-  const titleStyle = {
-    font: { bold: true, sz: 16, color: { rgb: "FFFFFF" } },
-    fill: { fgColor: { rgb: "000000" } },
-    alignment: { horizontal: "center", vertical: "center" }
-  };
+    const titleStyle = {
+      font: { bold: true, sz: 16, color: { rgb: "FFFFFF" } },
+      fill: { fgColor: { rgb: "000000" } },
+      alignment: { horizontal: "center", vertical: "center" }
+    };
 
-  const classStyle = {
-    font: { bold: true, sz: 14, color: { rgb: "FFFFFF" } },
-    fill: { fgColor: { rgb: "333333" } },
-    alignment: { horizontal: "left", vertical: "center" }
-  };
-
-  const headerStyle = {
-    font: { bold: true, sz: 11, color: { rgb: "FFFFFF" } },
-    fill: { fgColor: { rgb: "000000" } },
-    alignment: { horizontal: "center", vertical: "center" },
-    border: {
-      top: { style: "thin", color: { rgb: "FFFFFF" } },
-      bottom: { style: "thin", color: { rgb: "FFFFFF" } },
-      left: { style: "thin", color: { rgb: "FFFFFF" } },
-      right: { style: "thin", color: { rgb: "FFFFFF" } }
-    }
-  };
-
-  const dataStyle = {
-    font: { sz: 10 },
-    alignment: { vertical: "center" },
-    border: {
-      top: { style: "thin", color: { rgb: "CCCCCC" } },
-      bottom: { style: "thin", color: { rgb: "CCCCCC" } },
-      left: { style: "thin", color: { rgb: "CCCCCC" } },
-      right: { style: "thin", color: { rgb: "CCCCCC" } }
-    }
-  };
-
-  // Application des styles
-  for (let rowIndex = 0; rowIndex < aoa.length; rowIndex++) {
-    for (let colIndex = 0; colIndex < colsCount; colIndex++) {
-      const cellAddress = XLSX.utils.encode_cell({ r: rowIndex, c: colIndex });
-      
-      if (!ws[cellAddress]) {
-        ws[cellAddress] = { t: 's', v: '' };
+    const headerStyle = {
+      font: { bold: true, sz: 11, color: { rgb: "FFFFFF" } },
+      fill: { fgColor: { rgb: "000000" } },
+      alignment: { horizontal: "center", vertical: "center" },
+      border: {
+        top: { style: "thin", color: { rgb: "FFFFFF" } },
+        bottom: { style: "thin", color: { rgb: "FFFFFF" } },
+        left: { style: "thin", color: { rgb: "FFFFFF" } },
+        right: { style: "thin", color: { rgb: "FFFFFF" } }
       }
-      
-      if (titleRows.includes(rowIndex)) {
-        ws[cellAddress].s = titleStyle;
-      } else if (classRows.includes(rowIndex)) {
-        ws[cellAddress].s = classStyle;
-      } else if (headerRows.includes(rowIndex)) {
-        ws[cellAddress].s = headerStyle;
-      } else if (aoa[rowIndex][0] && aoa[rowIndex][0] !== '') {
-        ws[cellAddress].s = dataStyle;
+    };
+
+    const dataStyle = {
+      font: { sz: 10 },
+      alignment: { vertical: "center" },
+      border: {
+        top: { style: "thin", color: { rgb: "CCCCCC" } },
+        bottom: { style: "thin", color: { rgb: "CCCCCC" } },
+        left: { style: "thin", color: { rgb: "CCCCCC" } },
+        right: { style: "thin", color: { rgb: "CCCCCC" } }
+      }
+    };
+
+    for (let rowIndex = 0; rowIndex < aoa.length; rowIndex++) {
+      for (let colIndex = 0; colIndex < colsCount; colIndex++) {
+        const cellAddress = XLSX.utils.encode_cell({ r: rowIndex, c: colIndex });
+
+        if (!ws[cellAddress]) {
+          ws[cellAddress] = { t: 's', v: '' };
+        }
+
+        if (rowIndex === 0) {
+          ws[cellAddress].s = titleStyle;
+        } else if (rowIndex === 2) {
+          ws[cellAddress].s = headerStyle;
+        } else if (aoa[rowIndex][0] && aoa[rowIndex][0] !== '') {
+          ws[cellAddress].s = dataStyle;
+        }
       }
     }
-  }
 
-  ws['!merges'] = merges;
-  ws['!cols'] = colWidths;
-  ws['!rows'] = [{ hpx: 28 }];
-  ws['!margins'] = { left: 0.5, right: 0.5, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 };
-  ws['!pageSetup'] = { orientation: 'landscape', fitToWidth: 1, fitToHeight: 0, paperSize: 9 };
+    ws['!merges'] = merges;
+    ws['!cols'] = colWidths;
+    ws['!rows'] = [{ hpx: 28 }];
+    ws['!margins'] = { left: 0.5, right: 0.5, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 };
+    ws['!pageSetup'] = { orientation: 'landscape', fitToWidth: 1, fitToHeight: 0, paperSize: 9 };
 
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'Présences par Classe');
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, `Présences ${professorName}`.slice(0, 31));
 
-  const statusSuffixFile = statusFilter === 'absent' ? '_absents' : 
-                        statusFilter === 'retard' ? '_retards' : 
-                        statusFilter === 'absent_retard' ? '_absents_retards' : '';  // ← AJOUTER CETTE PARTIE
-const filename = `presences_${monthName}_${year}${statusSuffixFile}`;
-XLSX.writeFile(wb, `${filename}.xlsx`);
-};
-
-// Export présences par mois avec résumé général et détails - VERSION STYLÉE
-const exportMonthlyPresencesWithSummary = (month, year) => {
-  const monthSessions = filteredSessions.filter(session => {
-    const sessionDate = new Date(session.date);
-    return sessionDate.getMonth() + 1 === parseInt(month) && 
-           sessionDate.getFullYear() === parseInt(year);
-  });
-
-  if (monthSessions.length === 0) {
-    alert('Aucune donnée trouvée pour ce mois');
-    return;
-  }
-
-  // Grouper par classe
-  const sessionsByClass = {};
-  monthSessions.forEach(session => {
-    if (!sessionsByClass[session.cours]) {
-      sessionsByClass[session.cours] = [];
-    }
-    sessionsByClass[session.cours].push(session);
-  });
-
-  const colsCount = 9;
-  const colWidths = [
-    { wch: 18 }, { wch: 12 }, { wch: 15 }, { wch: 15 }, { wch: 15 },
-    { wch: 12 }, { wch: 28 }, { wch: 12 }, { wch: 40 }
-  ];
-
-  const aoa = [];
-  const merges = [];
-  
-  // Titre principal
-  const monthName = new Date(year, month - 1).toLocaleString('fr-FR', { month: 'long' });
-  aoa.push([`RAPPORT MENSUEL - ${monthName.toUpperCase()} ${year}`, ...Array(colsCount - 1).fill('')]);
-  merges.push({ s: { r: 0, c: 0 }, e: { r: 0, c: colsCount - 1 } });
-  aoa.push(Array(colsCount).fill(''));
-
-  let currentRow = aoa.length;
-  const titleRows = [0];
-  const sectionRows = [];
-  const headerRows = [];
-  const classRows = [];
-
-  // Section RÉSUMÉ GÉNÉRAL
-  aoa.push(['RÉSUMÉ GÉNÉRAL', ...Array(colsCount - 1).fill('')]);
-  sectionRows.push(currentRow);
-  merges.push({ s: { r: currentRow, c: 0 }, e: { r: currentRow, c: colsCount - 1 } });
-  currentRow++;
-
-  // En-tête du résumé
-  const summaryHeaders = ['Classe', 'Nb Sessions', 'Moy. Étudiants', 'Total Présences', 'Total Absences', 'Total Retards', 'Taux Moyen Présence', '', ''];
-  aoa.push(summaryHeaders);
-  headerRows.push(currentRow);
-  currentRow++;
-
-  // Données du résumé
-  Object.entries(sessionsByClass).forEach(([className, sessions]) => {
-    const totalSessions = sessions.length;
-    const totalStudents = sessions.reduce((sum, s) => sum + s.totalCount, 0);
-    const totalPresents = sessions.reduce((sum, s) => sum + s.presentCount, 0);
-    const totalRetards = sessions.reduce((sum, s) => sum + s.retardCount, 0);
-    const avgAttendance = totalStudents > 0 ? Math.round((totalPresents / totalStudents) * 100) : 0;
-
-    aoa.push([
-      className,
-      totalSessions,
-      Math.round(totalStudents / totalSessions),
-      totalPresents,
-      totalStudents - totalPresents,
-      totalRetards,
-      `${avgAttendance}%`,
-      '',
-      ''
-    ]);
-    currentRow++;
-  });
-
-  // Espaces entre résumé et détails
-  aoa.push(Array(colsCount).fill(''));
-  currentRow++;
-
-  // Section DÉTAILS PAR CLASSE
-  aoa.push(['DÉTAILS PAR CLASSE', ...Array(colsCount - 1).fill('')]);
-  sectionRows.push(currentRow);
-  merges.push({ s: { r: currentRow, c: 0 }, e: { r: currentRow, c: colsCount - 1 } });
-  currentRow++;
-
-  const detailHeaders = ['Date', 'Matière', 'Professeur', 'Période', 'Heure', 'Étudiant', 'Statut', 'Retard (min)', 'Remarque'];
-
-  Object.entries(sessionsByClass)
-    .sort(([a],[b]) => a.localeCompare(b,'fr'))
-    .forEach(([className, sessions], classIdx) => {
-      // Espacement بين classes
-      if (classIdx > 0) {
-        aoa.push(Array(colsCount).fill(''));
-        currentRow++;
-      }
-
-      // En-tête de classe
-      aoa.push([`CLASSE: ${className}`, ...Array(colsCount - 1).fill('')]);
-      classRows.push(currentRow);
-      merges.push({ s: { r: currentRow, c: 0 }, e: { r: currentRow, c: colsCount - 1 } });
-      currentRow++;
-
-      // En-tête des colonnes pour les détails
-      aoa.push([...detailHeaders]);
-      headerRows.push(currentRow);
-      currentRow++;
-
-      // Trier par date
-      sessions.sort((a, b) => new Date(a.date) - new Date(b.date));
-      
-      // Données détaillées de la classe
-      sessions.forEach(session => {
-        session.presences.forEach(p => {
-          aoa.push([
-            formatDate(session.date),
-            session.matiere || 'N/A',
-            session.nomProfesseur || 'N/A',
-            session.presences[0]?.periode || 'N/A',
-            session.presences[0]?.heure || 'N/A',
-            p.etudiant?.nomComplet || 'N/A',
-            p.present ? (p.retardMinutes > 0 ? 'En retard' : 'Présent') : 'Absent',
-            p.retardMinutes || 0,
-            p.remarque || ''
-          ]);
-          currentRow++;
-        });
-      });
-    });
-
-  // Création de la feuille avec styles
-  const ws = XLSX.utils.aoa_to_sheet(aoa);
-
-  // Styles
-  const titleStyle = {
-    font: { bold: true, sz: 16, color: { rgb: "FFFFFF" } },
-    fill: { fgColor: { rgb: "000000" } },
-    alignment: { horizontal: "center", vertical: "center" }
+    const filename = `presences_${professorName.replace(/\s+/g, '_')}`;
+    XLSX.writeFile(wb, `${filename}.xlsx`);
   };
-
-  const classStyle = {
-    font: { bold: true, sz: 14, color: { rgb: "FFFFFF" } },
-    fill: { fgColor: { rgb: "333333" } },
-    alignment: { horizontal: "left", vertical: "center" }
-  };
-
-  const headerStyle = {
-    font: { bold: true, sz: 11, color: { rgb: "FFFFFF" } },
-    fill: { fgColor: { rgb: "000000" } },
-    alignment: { horizontal: "center", vertical: "center" },
-    border: {
-      top: { style: "thin", color: { rgb: "FFFFFF" } },
-      bottom: { style: "thin", color: { rgb: "FFFFFF" } },
-      left: { style: "thin", color: { rgb: "FFFFFF" } },
-      right: { style: "thin", color: { rgb: "FFFFFF" } }
-    }
-  };
-
-  const dataStyle = {
-    font: { sz: 10 },
-    alignment: { vertical: "center" },
-    border: {
-      top: { style: "thin", color: { rgb: "CCCCCC" } },
-      bottom: { style: "thin", color: { rgb: "CCCCCC" } },
-      left: { style: "thin", color: { rgb: "CCCCCC" } },
-      right: { style: "thin", color: { rgb: "CCCCCC" } }
-    }
-  };
-
-  // Application des styles
-  for (let rowIndex = 0; rowIndex < aoa.length; rowIndex++) {
-    for (let colIndex = 0; colIndex < colsCount; colIndex++) {
-      const cellAddress = XLSX.utils.encode_cell({ r: rowIndex, c: colIndex });
-      
-      if (!ws[cellAddress]) {
-        ws[cellAddress] = { t: 's', v: '' };
-      }
-      
-      if (titleRows.includes(rowIndex)) {
-        ws[cellAddress].s = titleStyle;
-      } else if (classRows.includes(rowIndex)) {
-        ws[cellAddress].s = classStyle;
-      } else if (headerRows.includes(rowIndex)) {
-        ws[cellAddress].s = headerStyle;
-      } else if (aoa[rowIndex][0] && aoa[rowIndex][0] !== '') {
-        ws[cellAddress].s = dataStyle;
-      }
-    }
-  }
-
-  ws['!merges'] = merges;
-  ws['!cols'] = colWidths;
-  ws['!rows'] = [{ hpx: 28 }];
-  ws['!margins'] = { left: 0.5, right: 0.5, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 };
-  ws['!pageSetup'] = { orientation: 'landscape', fitToWidth: 1, fitToHeight: 0, paperSize: 9 };
-
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'Rapport Mensuel');
-
-  const filename = `presences_${monthName}_${year}_rapport_complet`;
-  XLSX.writeFile(wb, `${filename}.xlsx`);
-};
-
-// Export par professeur - VERSION STYLÉE
-const exportByProfessor = (professorName) => {
-  const professorSessions = filteredSessions.filter(session => 
-    session.nomProfesseur === professorName
-  );
-
-  if (professorSessions.length === 0) {
-    alert('Aucune donnée trouvée pour ce professeur');
-    return;
-  }
-
-  const header = ['Date', 'Classe', 'Matière', 'Étudiant', 'Statut', 'Retard (min)', 'Remarque'];
-  const colWidths = [
-    { wch: 11 }, { wch: 18 }, { wch: 16 }, { wch: 28 }, 
-    { wch: 12 }, { wch: 12 }, { wch: 40 }
-  ];
-  const colsCount = header.length;
-
-  const aoa = [];
-  const merges = [];
-
-  // Titre
-  aoa.push([`PRÉSENCES DE ${professorName}`, ...Array(colsCount - 1).fill('')]);
-  merges.push({ s: { r: 0, c: 0 }, e: { r: 0, c: colsCount - 1 } });
-  aoa.push(Array(colsCount).fill(''));
-
-  // Header
-  aoa.push([...header]);
-
-  let currentRow = aoa.length;
-
-  // Données
-  professorSessions.forEach(session => {
-    session.presences.forEach(p => {
-      aoa.push([
-        formatDate(session.date),
-        session.cours,
-        session.matiere || 'N/A',
-        p.etudiant?.nomComplet || 'N/A',
-        p.present ? (p.retardMinutes > 0 ? 'En retard' : 'Présent') : 'Absent',
-        p.retardMinutes || 0,
-        p.remarque || ''
-      ]);
-      currentRow++;
-    });
-  });
-
-  // Création de la feuille avec styles
-  const ws = XLSX.utils.aoa_to_sheet(aoa);
-
-  const titleStyle = {
-    font: { bold: true, sz: 16, color: { rgb: "FFFFFF" } },
-    fill: { fgColor: { rgb: "000000" } },
-    alignment: { horizontal: "center", vertical: "center" }
-  };
-
-  const headerStyle = {
-    font: { bold: true, sz: 11, color: { rgb: "FFFFFF" } },
-    fill: { fgColor: { rgb: "000000" } },
-    alignment: { horizontal: "center", vertical: "center" },
-    border: {
-      top: { style: "thin", color: { rgb: "FFFFFF" } },
-      bottom: { style: "thin", color: { rgb: "FFFFFF" } },
-      left: { style: "thin", color: { rgb: "FFFFFF" } },
-      right: { style: "thin", color: { rgb: "FFFFFF" } }
-    }
-  };
-
-  const dataStyle = {
-    font: { sz: 10 },
-    alignment: { vertical: "center" },
-    border: {
-      top: { style: "thin", color: { rgb: "CCCCCC" } },
-      bottom: { style: "thin", color: { rgb: "CCCCCC" } },
-      left: { style: "thin", color: { rgb: "CCCCCC" } },
-      right: { style: "thin", color: { rgb: "CCCCCC" } }
-    }
-  };
-
-  // Application des styles
-  for (let rowIndex = 0; rowIndex < aoa.length; rowIndex++) {
-    for (let colIndex = 0; colIndex < colsCount; colIndex++) {
-      const cellAddress = XLSX.utils.encode_cell({ r: rowIndex, c: colIndex });
-      
-      if (!ws[cellAddress]) {
-        ws[cellAddress] = { t: 's', v: '' };
-      }
-      
-      if (rowIndex === 0) { // Titre
-        ws[cellAddress].s = titleStyle;
-      } else if (rowIndex === 2) { // Header
-        ws[cellAddress].s = headerStyle;
-      } else if (aoa[rowIndex][0] && aoa[rowIndex][0] !== '') {
-        ws[cellAddress].s = dataStyle;
-      }
-    }
-  }
-
-  ws['!merges'] = merges;
-  ws['!cols'] = colWidths;
-  ws['!rows'] = [{ hpx: 28 }];
-  ws['!margins'] = { left: 0.5, right: 0.5, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 };
-  ws['!pageSetup'] = { orientation: 'landscape', fitToWidth: 1, fitToHeight: 0, paperSize: 9 };
-
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, `Présences ${professorName}`);
-
-  const filename = `presences_${professorName.replace(/\s+/g, '_')}`;
-  XLSX.writeFile(wb, `${filename}.xlsx`);
-};
 
   const styles = {
     container: {
       minHeight: '100vh',
       background: 'linear-gradient(135deg, #EBF8FF 0%, #E0F2FE 100%)',
-          padding: '20px',
+      padding: '20px',
       fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
     },
     maxWidth: {
@@ -1259,23 +1151,11 @@ const exportByProfessor = (professorName) => {
       border: '1px solid #e5e7eb',
       marginBottom: '24px'
     },
-    header: {
-      padding: '24px',
-      display: 'flex',
-      alignItems: 'center',
-      gap: '12px'
-    },
-  
     title: {
       fontSize: '32px',
       fontWeight: 'bold',
       color: '#111827',
       margin: 0
-    },
-    subtitle: {
-      color: '#6b7280',
-      margin: '4px 0 0 0',
-      fontSize: '14px'
     },
     searchContainer: {
       padding: '24px',
@@ -1471,52 +1351,6 @@ const exportByProfessor = (professorName) => {
       overflowY: 'auto',
       maxHeight: 'calc(90vh - 120px)'
     },
-    statsGrid: {
-      display: 'grid',
-      gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-      gap: '16px',
-      marginBottom: '24px'
-    },
-    statCard: {
-      padding: '16px',
-      borderRadius: '8px',
-      border: '1px solid'
-    },
-    statCardGreen: {
-      backgroundColor: '#f0fdf4',
-      borderColor: '#bbf7d0',
-      color: '#166534'
-    },
-    statCardRed: {
-      backgroundColor: '#fef2f2',
-      borderColor: '#fecaca',
-      color: '#991b1b'
-    },
-    statCardBlue: {
-      backgroundColor: '#eff6ff',
-      borderColor: '#bfdbfe',
-      color: '#1e40af'
-    },
-    badge: {
-      display: 'inline-flex',
-      alignItems: 'center',
-      gap: '4px',
-      padding: '4px 8px',
-      borderRadius: '12px',
-      fontSize: '12px',
-      fontWeight: '500',
-      border: '1px solid'
-    },
-    badgeGreen: {
-      backgroundColor: '#f0fdf4',
-      color: '#166534',
-      borderColor: '#bbf7d0'
-    },
-    badgeRed: {
-      backgroundColor: '#fef2f2',
-      color: '#991b1b',
-      borderColor: '#fecaca'
-    },
     loading: {
       display: 'flex',
       flexDirection: 'column',
@@ -1572,40 +1406,40 @@ const exportByProfessor = (professorName) => {
             0% { transform: rotate(0deg); }
             100% { transform: rotate(360deg); }
           }
-          
+
           .table-row:hover {
             background-color: #f9fafb;
           }
-          
+
           .button:hover {
             background-color: #dbeafe;
           }
-          
+
           .close-button:hover {
             background-color: #f3f4f6;
           }
-          
+
           .search-input:focus {
             border-color: #3b82f6;
             box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
           }
-          
+
           .filters-toggle:hover {
             background-color: #e5e7eb;
           }
-          
+
           .filter-input:focus, .filter-select:focus {
             border-color: #3b82f6;
             outline: none;
             box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.1);
           }
-          
+
           .clear-button:hover {
             background-color: #f3f4f6;
             border-color: #9ca3af;
             color: #374151;
           }
-          
+
           @media (max-width: 768px) {
             .desktop-table {
               display: none;
@@ -1614,7 +1448,7 @@ const exportByProfessor = (professorName) => {
               grid-template-columns: 1fr;
             }
           }
-          
+
           @media (min-width: 769px) {
             .mobile-cards {
               display: none;
@@ -1624,14 +1458,11 @@ const exportByProfessor = (professorName) => {
       </style>
 
       <div style={styles.maxWidth}>
-            <Sidebar onLogout={handleLogout} />
-        
+        <Sidebar onLogout={handleLogout} />
+
         {/* Header */}
-      
-<div style={styles.card}>
+        <div style={styles.card}>
           <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', width: '100%', gap: '12px', textAlign: 'center' }}>
-            <div style={styles.iconContainer}>
-            </div>
             <div>
               <h1 style={{ ...styles.title, textAlign: 'center', width: '100%' }}>Liste des Présences</h1>
             </div>
@@ -1639,7 +1470,6 @@ const exportByProfessor = (professorName) => {
 
           {/* Barre de recherche et filtres */}
           <div style={styles.searchContainer}>
-            {/* Barre de recherche principale */}
             <div style={styles.searchBar}>
               <Search size={20} style={styles.searchIcon} />
               <input
@@ -1652,7 +1482,6 @@ const exportByProfessor = (professorName) => {
               />
             </div>
 
-            {/* Toggle filtres avancés */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <button
                 onClick={() => setShowAdvancedFilters(!showAdvancedFilters)}
@@ -1661,15 +1490,15 @@ const exportByProfessor = (professorName) => {
               >
                 <Filter size={16} />
                 Filtres avancés
-                <ChevronDown 
-                  size={16} 
-                  style={{ 
+                <ChevronDown
+                  size={16}
+                  style={{
                     transform: showAdvancedFilters ? 'rotate(180deg)' : 'rotate(0deg)',
                     transition: 'transform 0.2s'
-                  }} 
+                  }}
                 />
               </button>
-              
+
               <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
                 {(searchTerm || dateFilter || coursFilter || presenceRateFilter || moisScolaireFilter || dateFrom || dateTo || matiereFilter || periodeFilter || professeurFilter) && (
                   <button
@@ -1680,7 +1509,7 @@ const exportByProfessor = (professorName) => {
                     Effacer les filtres
                   </button>
                 )}
-                
+
                 <button
                   onClick={() => navigate('/bilan-annuel-2025-2026')}
                   style={{
@@ -1749,7 +1578,7 @@ const exportByProfessor = (professorName) => {
                       className="filter-input"
                     />
                   </div>
-                  
+
                   <div style={styles.filterGroup}>
                     <label style={styles.filterLabel}>Date</label>
                     <input
@@ -1760,7 +1589,7 @@ const exportByProfessor = (professorName) => {
                       className="filter-input"
                     />
                   </div>
-                  
+
                   <div style={styles.filterGroup}>
                     <label style={styles.filterLabel}>Classe</label>
                     <select
@@ -1775,7 +1604,7 @@ const exportByProfessor = (professorName) => {
                       ))}
                     </select>
                   </div>
-                  
+
                   <div style={styles.filterGroup}>
                     <label style={styles.filterLabel}>Taux de présence</label>
                     <select
@@ -1851,9 +1680,6 @@ const exportByProfessor = (professorName) => {
           </div>
         </div>
 
-
-
-
         {/* Sessions Table */}
         {filteredSessions.length === 0 ? (
           <div style={styles.card}>
@@ -1863,7 +1689,7 @@ const exportByProfessor = (professorName) => {
                 {groupedSessions.length === 0 ? 'Aucune présence trouvée' : 'Aucun résultat'}
               </h3>
               <p>
-                {groupedSessions.length === 0 
+                {groupedSessions.length === 0
                   ? 'Les données de présence apparaîtront ici une fois disponibles.'
                   : 'Essayez de modifier vos critères de recherche.'
                 }
@@ -1877,7 +1703,7 @@ const exportByProfessor = (professorName) => {
                 Sessions de classe
               </h2>
             </div>
-            
+
             {/* Desktop Table */}
             <div className="desktop-table">
               <table style={styles.table}>
@@ -1942,10 +1768,9 @@ const exportByProfessor = (professorName) => {
                       <td style={styles.td}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                           <Clock size={14} color="#6b7280" />
-                  <span style={{ color: '#6b7280', textTransform: 'capitalize' }}>
-  {formatHoraire(session.presences[0]?.heure, session.presences[0]?.periode)}
-</span>
-
+                          <span style={{ color: '#6b7280', textTransform: 'capitalize' }}>
+                            {formatHoraire(session.presences[0]?.heure, session.presences[0]?.periode)}
+                          </span>
                         </div>
                       </td>
                       <td style={styles.td}>
@@ -1956,12 +1781,12 @@ const exportByProfessor = (professorName) => {
                       <td style={styles.td}>
                         <div style={styles.progressContainer}>
                           <div style={styles.progressBar}>
-                            <div 
+                            <div
                               style={{
                                 ...styles.progressFill,
                                 width: `${session.attendanceRate}%`,
-                                backgroundColor: session.attendanceRate >= 80 ? '#10b981' : 
-                                               session.attendanceRate >= 50 ? '#f59e0b' : '#ef4444'
+                                backgroundColor: session.attendanceRate >= 80 ? '#10b981' :
+                                                 session.attendanceRate >= 50 ? '#f59e0b' : '#ef4444'
                               }}
                             ></div>
                           </div>
@@ -1972,10 +1797,10 @@ const exportByProfessor = (professorName) => {
                       </td>
                       <td style={styles.td}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                          <span style={{ 
-                            fontSize: '14px', 
-                            fontWeight: '500', 
-                            color: session.retardCount > 0 ? '#f59e0b' : '#6b7280' 
+                          <span style={{
+                            fontSize: '14px',
+                            fontWeight: '500',
+                            color: session.retardCount > 0 ? '#f59e0b' : '#6b7280'
                           }}>
                             {session.retardCount}
                           </span>
@@ -1999,6 +1824,7 @@ const exportByProfessor = (professorName) => {
                 </tbody>
               </table>
             </div>
+
             {/* Mobile Cards */}
             <div className="mobile-cards">
               {filteredSessions.map((session, idx) => (
@@ -2035,12 +1861,12 @@ const exportByProfessor = (professorName) => {
                   </div>
                   <div style={styles.progressContainer}>
                     <div style={{ ...styles.progressBar, flex: 1 }}>
-                      <div 
+                      <div
                         style={{
                           ...styles.progressFill,
                           width: `${session.attendanceRate}%`,
-                          backgroundColor: session.attendanceRate >= 80 ? '#10b981' : 
-                                         session.attendanceRate >= 50 ? '#f59e0b' : '#ef4444'
+                          backgroundColor: session.attendanceRate >= 80 ? '#10b981' :
+                                           session.attendanceRate >= 50 ? '#f59e0b' : '#ef4444'
                         }}
                       ></div>
                     </div>
@@ -2056,280 +1882,15 @@ const exportByProfessor = (professorName) => {
 
         {/* Modal Détails */}
         {sessionActive && (
-          <div style={styles.modal}>
-            <div style={{ ...styles.modalContent, overflowY: 'auto', maxHeight: '90vh' }}>
-              {/* Modal Header */}
-              <div style={styles.modalHeader}>
-                <div>
-                  <h3 style={{ fontSize: '18px', fontWeight: '600', color: '#111827', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <Calendar size={20} color="#2563eb" />
-                    {formatDate(sessionActive.date)}
-                  </h3>
-                  <p style={{ fontSize: '14px', color: '#6b7280', margin: '4px 0 0 0', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <Book size={16} />
-                    {sessionActive.cours}
-                  </p>
-                  <p style={{ fontSize: '13px', color: '#6b7280', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-  <Clock size={14} />
-  {formatHoraire(sessionActive.presences[0]?.heure, sessionActive.presences[0]?.periode)}
-</p>
-
-                </div>
-                <button
-                  className="close-button"
-                  style={styles.closeButton}
-                  onClick={() => setSessionActive(null)}
-                >
-                  <X size={20} />
-                </button>
-              </div>
-
-              {/* Modal Content */}
-              <div style={styles.modalBody}>
-                {/* Statistics Cards */}
-                <div style={styles.statsGrid}>
-                  <div style={{ ...styles.statCard, ...styles.statCardGreen }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-                      <Check size={20} />
-                      <span style={{ fontSize: '14px', fontWeight: '500' }}>Présents</span>
-                    </div>
-                    <p style={{ fontSize: '24px', fontWeight: 'bold', margin: 0 }}>{sessionActive.presentCount}</p>
-                  </div>
-                  <div style={{ ...styles.statCard, ...styles.statCardRed }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-                      <X size={20} />
-                      <span style={{ fontSize: '14px', fontWeight: '500' }}>Absents</span>
-                    </div>
-                    <p style={{ fontSize: '24px', fontWeight: 'bold', margin: 0 }}>{sessionActive.totalCount - sessionActive.presentCount}</p>
-                  </div>
-                  <div style={{ ...styles.statCard, backgroundColor: '#fef3c7', borderColor: '#fde68a', color: '#92400e' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-                      <AlertCircle size={20} />
-                      <span style={{ fontSize: '14px', fontWeight: '500' }}>Retards</span>
-                    </div>
-                    <p style={{ fontSize: '24px', fontWeight: 'bold', margin: 0 }}>
-                      {sessionActive.presences.filter(p => p.present && p.retardMinutes > 0).length}
-                    </p>
-                  </div>
-                  <div style={{ ...styles.statCard, ...styles.statCardBlue }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-                      <Users size={20} />
-                      <span style={{ fontSize: '14px', fontWeight: '500' }}>Taux de présence</span>
-                    </div>
-                    <p style={{ fontSize: '24px', fontWeight: 'bold', margin: 0 }}>{sessionActive.attendanceRate}%</p>
-                  </div>
-                </div>
-
-                {/* Students Table */}
-                <div style={{ backgroundColor: '#f9fafb', borderRadius: '8px', overflow: 'hidden', border: '1px solid #e5e7eb' }}>
-                  <div style={{ padding: '12px 16px', borderBottom: '1px solid #e5e7eb', backgroundColor: '#f3f4f6' }}>
-                    <h4 style={{ fontSize: '14px', fontWeight: '500', color: '#111827', margin: 0 }}>Liste des étudiants</h4>
-                  </div>
-                  
-                  {/* Desktop Students Table */}
-                  <div className="desktop-table">
-                    <table style={styles.table}>
-                      <thead style={{ backgroundColor: '#f9fafb' }}>
-                        <tr>
-                          <th style={{ ...styles.th, padding: '12px 16px' }}>Étudiant</th>
-                          <th style={{ ...styles.th, padding: '12px 16px' }}>Statut</th>
-                          <th style={{ ...styles.th, padding: '12px 16px' }}>Retard</th>
-                          <th style={{ ...styles.th, padding: '12px 16px' }}>Remarque</th>
-                          {userRole === 'admin' && <th style={{ ...styles.th, padding: '12px 16px' }}>Actions</th>}
-                        </tr>
-                      </thead>
-                      <tbody style={{ backgroundColor: 'white' }}>
-                        {sessionActive.presences.map((p, presenceIndex) => (
-                          <tr key={p._id} className="table-row">
-                            <td style={{ ...styles.td, padding: '12px 16px' }}>
-                              <span style={{ fontWeight: '500', color: '#111827' }}>
-                                {p.etudiant?.nomComplet || '—'}
-                              </span>
-                            </td>
-                            <td style={{ ...styles.td, padding: '12px 16px' }}>
-                              {editingPresence === p._id ? (
-                                <select
-                                  value={editForm.present}
-                                  onChange={(e) => setEditForm({...editForm, present: e.target.value === 'true'})}
-                                  style={{
-                                    padding: '4px 8px',
-                                    border: '1px solid #d1d5db',
-                                    borderRadius: '4px',
-                                    fontSize: '12px'
-                                  }}
-                                >
-                                  <option value="true">Présent</option>
-                                  <option value="false">Absent</option>
-                                </select>
-                              ) : (
-                                <span style={p.present ? { ...styles.badge, ...styles.badgeGreen } : { ...styles.badge, ...styles.badgeRed }}>
-                                  {p.present ? <Check size={12} /> : <X size={12} />}
-                                  {p.present ? (p.retardMinutes > 0 ? 'En retard' : 'Présent') : 'Absent'}
-                                </span>
-                              )}
-                            </td>
-                            <td style={{ ...styles.td, padding: '12px 16px' }}>
-                              {editingPresence === p._id ? (
-                                <input
-                                  type="number"
-                                  min="0"
-                                  max="60"
-                                  value={editForm.retardMinutes}
-                                  onChange={(e) => setEditForm({...editForm, retardMinutes: parseInt(e.target.value) || 0})}
-                                  style={{
-                                    width: '80px',
-                                    padding: '4px 8px',
-                                    border: '1px solid #d1d5db',
-                                    borderRadius: '4px',
-                                    fontSize: '12px'
-                                  }}
-                                />
-                              ) : (
-                                <span style={{ color: '#6b7280' }}>
-                                  {p.retardMinutes || 0} min
-                                </span>
-                              )}
-                            </td>
-                            <td style={{ ...styles.td, padding: '12px 16px' }}>
-                              {editingPresence === p._id ? (
-                                <input
-                                  type="text"
-                                  value={editForm.remarque}
-                                  onChange={(e) => setEditForm({...editForm, remarque: e.target.value})}
-                                  style={{
-                                    width: '100%',
-                                    padding: '4px 8px',
-                                    border: '1px solid #d1d5db',
-                                    borderRadius: '4px',
-                                    fontSize: '12px'
-                                  }}
-                                  placeholder="Remarque..."
-                                />
-                              ) : (
-                                <span style={{ color: '#6b7280' }}>{p.remarque || '—'}</span>
-                              )}
-                            </td>
-                            {userRole === 'admin' && (
-                              <td style={{ ...styles.td, padding: '12px 16px' }}>
-                                {editingPresence === p._id ? (
-                                  <div style={{ display: 'flex', gap: '8px' }}>
-                                    <button
-                                      onClick={() => handleSaveEdit(p._id, filteredSessions.findIndex(s => s === sessionActive), presenceIndex)}
-                                      style={{
-                                        padding: '4px 8px',
-                                        backgroundColor: '#10b981',
-                                        color: 'white',
-                                        border: 'none',
-                                        borderRadius: '4px',
-                                        cursor: 'pointer',
-                                        fontSize: '12px'
-                                      }}
-                                    >
-                                      <Save size={12} />
-                                    </button>
-                                    <button
-                                      onClick={handleCancelEdit}
-                                      style={{
-                                        padding: '4px 8px',
-                                        backgroundColor: '#6b7280',
-                                        color: 'white',
-                                        border: 'none',
-                                        borderRadius: '4px',
-                                        cursor: 'pointer',
-                                        fontSize: '12px'
-                                      }}
-                                    >
-                                      <X size={12} />
-                                    </button>
-                                  </div>
-                                ) : (
-                                  <div style={{ display: 'flex', gap: '8px' }}>
-                                    <button
-                                      onClick={() => handleEditPresence(p)}
-                                      style={{
-                                        padding: '4px 8px',
-                                        backgroundColor: '#3b82f6',
-                                        color: 'white',
-                                        border: 'none',
-                                        borderRadius: '4px',
-                                        cursor: 'pointer',
-                                        fontSize: '12px'
-                                      }}
-                                    >
-                                      <Edit size={12} />
-                                    </button>
-                                    <button
-                                      onClick={() => handleDeletePresence(p._id, filteredSessions.findIndex(s => s === sessionActive), presenceIndex)}
-                                      style={{
-                                        padding: '4px 8px',
-                                        backgroundColor: '#dc2626',
-                                        color: 'white',
-                                        border: 'none',
-                                        borderRadius: '4px',
-                                        cursor: 'pointer',
-                                        fontSize: '12px'
-                                      }}
-                                    >
-                                      <Trash2 size={12} />
-                                    </button>
-                                  </div>
-                                )}
-                              </td>
-                            )}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                  </div>
-
-                  {/* Mobile Students Cards */}
-                  <div className="mobile-cards">
-                    {sessionActive.presences.map(p => (
-                      <div key={p._id} style={{ padding: '16px', backgroundColor: 'white', borderBottom: '1px solid #f3f4f6' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '8px' }}>
-                          <h5 style={{ fontSize: '14px', fontWeight: '500', color: '#111827', margin: 0, flex: 1 }}>
-                            {p.etudiant?.nomComplet || '—'}
-                          </h5>
-                          <span style={p.present ? { ...styles.badge, ...styles.badgeGreen } : { ...styles.badge, ...styles.badgeRed }}>
-                            {p.present ? <Check size={12} /> : <X size={12} />}
-                            {p.present ? 'Présent' : 'Absent'}
-                          </span>
-                        </div>
-                        {p.remarque && (
-                          <div style={{ padding: '8px', backgroundColor: '#f9fafb', borderRadius: '6px', fontSize: '12px', color: '#6b7280' }}>
-                            <strong>Remarque:</strong> {p.remarque}
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              {/* Modal Footer */}
-              <div style={{ padding: '16px 24px', borderTop: '1px solid #e5e7eb', backgroundColor: '#f9fafb' }}>
-                <button
-                  onClick={() => setSessionActive(null)}
-                  style={{
-                    width: '100%',
-                    padding: '10px 16px',
-                    backgroundColor: '#4b5563',
-                    color: 'white',
-                    border: 'none',
-                    borderRadius: '8px',
-                    fontSize: '14px',
-                    fontWeight: '500',
-                    cursor: 'pointer',
-                    transition: 'background-color 0.2s'
-                  }}
-                  onMouseOver={(e) => e.target.style.backgroundColor = '#374151'}
-                  onMouseOut={(e) => e.target.style.backgroundColor = '#4b5563'}
-                >
-                  Fermer
-                </button>
-              </div>
-            </div>
-          </div>
+          <SessionDetailsModal
+            session={sessionActive}
+            userRole={userRole}
+            formatDate={formatDate}
+            formatHoraire={formatHoraire}
+            onClose={() => setSessionActive(null)}
+            onUpdated={handlePresenceUpdated}
+            onDeleted={handlePresenceDeleted}
+          />
         )}
 
         {/* Modal Export Excel */}
@@ -2348,7 +1909,7 @@ const exportByProfessor = (professorName) => {
                   <X size={20} />
                 </button>
               </div>
-              
+
               <div style={styles.modalBody}>
                 <div style={{ display: 'grid', gap: '16px' }}>
                   {/* Export journalier */}
@@ -2382,15 +1943,15 @@ const exportByProfessor = (professorName) => {
                           <option value="soir">Soir</option>
                         </select>
                       </div>
-                     <div>
-  <label style={styles.filterLabel}>Étudiants à inclure</label>
-  <select id="exportDailyStatus" style={styles.filterSelect}>
-    <option value="all">Tous les étudiants</option>
-    <option value="absent">Seulement les absents</option>
-    <option value="retard">Seulement les retards</option>
-    <option value="absent_retard">Absents et retards</option>  {/* ← AJOUTER CETTE LIGNE */}
-  </select>
-</div>
+                      <div>
+                        <label style={styles.filterLabel}>Étudiants à inclure</label>
+                        <select id="exportDailyStatus" style={styles.filterSelect}>
+                          <option value="all">Tous les étudiants</option>
+                          <option value="absent">Seulement les absents</option>
+                          <option value="retard">Seulement les retards</option>
+                          <option value="absent_retard">Absents et retards</option>
+                        </select>
+                      </div>
                     </div>
                     <button
                       onClick={() => {
@@ -2418,8 +1979,8 @@ const exportByProfessor = (professorName) => {
                       <div style={{ flex: 1 }}>
                         <label style={styles.filterLabel}>Mois</label>
                         <select id="exportMonth" style={styles.filterSelect}>
-                          {Array.from({length: 12}, (_, i) => (
-                            <option key={i+1} value={i+1}>
+                          {Array.from({ length: 12 }, (_, i) => (
+                            <option key={i + 1} value={i + 1}>
                               {new Date(0, i).toLocaleString('fr-FR', { month: 'long' })}
                             </option>
                           ))}
@@ -2428,24 +1989,23 @@ const exportByProfessor = (professorName) => {
                       <div style={{ flex: 1 }}>
                         <label style={styles.filterLabel}>Année</label>
                         <select id="exportYear" style={styles.filterSelect}>
-                          {Array.from({length: 3}, (_, i) => {
+                          {Array.from({ length: 3 }, (_, i) => {
                             const year = new Date().getFullYear() - 1 + i;
                             return <option key={year} value={year}>{year}</option>;
                           })}
                         </select>
                       </div>
-               <div style={{ flex: 1 }}>
-  <label style={styles.filterLabel}>Étudiants à inclure</label>
-  <select id="exportMonthlyStatus" style={styles.filterSelect}>
-    <option value="all">Tous les étudiants</option>
-    <option value="absent">Seulement les absents</option>
-    <option value="retard">Seulement les retards</option>
-    <option value="absent_retard">Absents et retards</option>  {/* ← AJOUTER CETTE LIGNE */}
-  </select>
-</div>
-
+                      <div style={{ flex: 1 }}>
+                        <label style={styles.filterLabel}>Étudiants à inclure</label>
+                        <select id="exportMonthlyStatus" style={styles.filterSelect}>
+                          <option value="all">Tous les étudiants</option>
+                          <option value="absent">Seulement les absents</option>
+                          <option value="retard">Seulement les retards</option>
+                          <option value="absent_retard">Absents et retards</option>
+                        </select>
+                      </div>
                     </div>
-                    
+
                     <div style={{ display: 'flex', gap: '12px' }}>
                       <button
                         onClick={() => {
@@ -2515,7 +2075,6 @@ const exportByProfessor = (professorName) => {
                     <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                       <button
                         onClick={() => {
-                          // Export traditionnel en une seule feuille
                           const data = [];
                           filteredSessions.forEach(session => {
                             session.presences.forEach(p => {
@@ -2544,7 +2103,6 @@ const exportByProfessor = (professorName) => {
                       </button>
                       <button
                         onClick={() => {
-                          // Export avec toutes les classes organisées dans une seule page
                           const sessionsByClass = {};
                           filteredSessions.forEach(session => {
                             if (!sessionsByClass[session.cours]) {
@@ -2557,7 +2115,6 @@ const exportByProfessor = (professorName) => {
                           let isFirstClass = true;
 
                           Object.entries(sessionsByClass).forEach(([className, sessions]) => {
-                            // Espacement بين classes
                             if (!isFirstClass) {
                               allData.push({
                                 '': '',
@@ -2567,10 +2124,10 @@ const exportByProfessor = (professorName) => {
                                 '    ': '',
                                 '     ': '',
                                 '      ': '',
-                                '       ': ''
+                                '       ': '',
+                                '        ': ''
                               });
                             }
-                            // En-tête de classe
                             allData.push({
                               '': `=== CLASSE: ${className} ===`,
                               ' ': '',
@@ -2579,9 +2136,9 @@ const exportByProfessor = (professorName) => {
                               '    ': '',
                               '     ': '',
                               '      ': '',
-                              '       ': ''
+                              '       ': '',
+                              '        ': ''
                             });
-                            // En-tête des colonnes
                             allData.push({
                               '': 'Date',
                               ' ': 'Matière',
@@ -2593,9 +2150,7 @@ const exportByProfessor = (professorName) => {
                               '       ': 'Retard (min)',
                               '        ': 'Remarque'
                             });
-                            // Trier par date
                             sessions.sort((a, b) => new Date(a.date) - new Date(b.date));
-                            // Données de la classe
                             sessions.forEach(session => {
                               session.presences.forEach(p => {
                                 allData.push({
@@ -2636,7 +2191,5 @@ const exportByProfessor = (professorName) => {
     </div>
   );
 };
-
-
 
 export default ListePresences;

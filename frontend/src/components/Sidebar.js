@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { 
   GraduationCap,
   Lock,
+  Hourglass,
   School,
   Clock,
   Users,
@@ -142,7 +143,7 @@ const Sidebar = ({ onLogout }) => {
       path: '/admin/Bulletin',
       label: 'Bulletins',
       icon: FileText
-    },
+    },{ path: '/suivi-absences-retards', label: 'Absences & Retards', icon: Hourglass },
     {
       path: '/admin/messages',
       label: 'Messages',
