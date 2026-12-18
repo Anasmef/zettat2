@@ -65,7 +65,7 @@ const NotificationCenter = ({ onNavigate }) => {
   const loadNotifications = async () => {
     try {
       setLoading(true);
-      const response = await fetch(`${API_BASE}/notifications`, {
+      const response = await fetch(`${API_BASE}/staff/notifications`, {
         headers: getAuthHeaders()
       });
       

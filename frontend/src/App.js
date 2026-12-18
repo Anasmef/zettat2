@@ -470,7 +470,7 @@ function AppContent() {
         <Route path="/etudiant/exercices/upload" element={<TeleverserExerciceEtudiant />} />
         <Route path="/etudiant/live" element={<LiveCoursEtudiant />} />
         <Route path="/etudiant/live/:cours" element={<EtudiantLiveCours />} />
-<Route path="/etudiant/:id" element={<BadgeV1 publicView />} />
+<Route path="/etudiant/:id" element={<EtudiantPublic />} />
 
         <Route path="/dashboard/manager" element={<BadgeV1  />} />
         <Route path="/etudiants/pageprofil" element={<Etudiantpage />} />

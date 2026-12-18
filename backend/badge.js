@@ -96,13 +96,33 @@ module.exports=function install(app, db, E, P, L, auth, student) {
           autorise
         } = e;
 
-        const start = Number(year?.slice(0, 4));
+        
+  const card = {
+    nomComplet,
+    niveau,
+    image,
+    actif,
+    autorise,
+    anneeScolaire: e.anneeScolaire,
+    transport: !!e.transport,
+
+    cours: (e.cours || []).filter(
+      c => typeof c === 'string'
+    )
+  };
+
+  const start = Number(year?.slice(0, 4));
 
         if (
           !/^\d{4}\/\d{4}$/.test(year) ||
           year !== start + '/' + (start + 1)
         ) {
-          return fail('Année scolaire à vérifier', 409);
+          return staff
+    ? fail('Année scolaire à vérifier', 409)
+    : res.json({
+        ...card,
+        mois: []
+      });
         }
 
         const key = e._id + ':' + year;
@@ -117,7 +137,55 @@ module.exports=function install(app, db, E, P, L, auth, student) {
         const version = document?.v || 0;
         const journal = document?.journal || [];
 
-        const du = cents(e.mensualite);
+        
+  const du = cents(e.mensualite);
+
+  if (
+    staff &&
+    req.method === 'POST' &&
+    req.body?.action === 'Tarif'
+  ) {
+
+    const price = cents(req.body.amount);
+
+    if (
+      !(price > 0) ||
+      du > 0 ||
+      document ||
+      req.body.year !== e.anneeScolaire
+    ) {
+
+      return fail(
+        'Tarif déjà enregistré ou à vérifier',
+        409
+      );
+
+    }
+
+    const resultTarif = await E.updateOne(
+      {
+        _id: e._id,
+        anneeScolaire: e.anneeScolaire,
+        mensualite: {
+          $in: [null, 0]
+        }
+      },
+      {
+        $set: {
+          mensualite: price / 100
+        }
+      }
+    );
+
+    if (!resultTarif.modifiedCount) {
+      return fail('Actualisez la fiche', 409);
+    }
+
+    return res.json({
+      ok: true
+    });
+  }
+  ;
 
         const rows = Array.from(
           { length: 10 },
@@ -241,7 +309,7 @@ module.exports=function install(app, db, E, P, L, auth, student) {
             row.reste === 0 ? 'Payé' : 'En cours';
         }
 
-        const info = {
+        const info = { ...card,
           nomComplet,
           niveau,
           image,

@@ -172,32 +172,115 @@ const EtudiantPublic = () => {
             )}
           </div>
 
-          {/* Identité */}
-          <div style={styles.section}>
-            <h3 style={styles.sectionTitle}>
-              <User size={20} /> Identité
-            </h3>
-            <div style={styles.infoGrid}>
-              <InfoItem icon={User} label="Nom Complet" value={etudiant.nomComplet} highlight />
-              {etudiant.cin && (
-                <InfoItem icon={CreditCard} label="CIN" value={etudiant.cin} highlight />
-              )}
-              <InfoItem icon={User} label="Genre" value={etudiant.genre} />
-              <InfoItem icon={Calendar} label="Date de naissance" value={formatDate(etudiant.dateNaissance)} />
-              <InfoItem icon={MapPin} label="Lieu de naissance" value={etudiant.lieuNaissance} />
-              <InfoItem icon={Award} label="Nationalité" value={etudiant.nationalite} />
-            </div>
-          </div>
+          
+  <details
+    style={{
+      ...styles.section,
+      background: '#ffffff',
+      borderRadius: '16px',
+      padding: '18px',
+      marginBottom: '18px',
+      border: '1px solid #e2e8f0'
+    }}
+    open
+  >
 
-          {/* Scolarité */}
+    <summary
+      style={{
+        cursor: 'pointer',
+        fontWeight: 700,
+        fontSize: '17px',
+        color: '#b91c1c',
+        padding: '8px 0'
+      }}
+    >
+      Suivi des mensualités
+    </summary>
+
+    {etudiant.mois?.length ? (
+
+      etudiant.mois.map(m => (
+
+        <div
+          key={m.mois}
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '10px',
+            padding: '14px 0',
+            borderBottom: '1px solid #e5e7eb'
+          }}
+        >
+
+          <span
+            style={{
+              textTransform: 'capitalize',
+              color: '#1e293b',
+              fontWeight: 600,
+              fontSize: '14px'
+            }}
+          >
+            {new Date(
+              m.mois + '-15'
+            ).toLocaleDateString(
+              'fr-FR',
+              {
+                month: 'long',
+                year: 'numeric'
+              }
+            )}
+          </span>
+
+          <span
+            style={{
+              background:
+                m.statut === 'Payé'
+                  ? '#dcfce7'
+                  : '#ffedd5',
+
+              color:
+                m.statut === 'Payé'
+                  ? '#166534'
+                  : '#9a3412',
+
+              padding: '6px 12px',
+              borderRadius: '30px',
+              fontSize: '13px',
+              fontWeight: 700,
+              whiteSpace: 'nowrap'
+            }}
+          >
+            {m.statut === 'Payé'
+              ? '🟢 Payé'
+              : '🟠 En cours'}
+          </span>
+
+        </div>
+
+      ))
+
+    ) : (
+
+      <p style={{
+        color: '#64748b',
+        padding: '12px 0'
+      }}>
+        Suivi en vérification auprès du secrétariat.
+      </p>
+
+    )}
+
+  </details>
+  
           <div style={styles.section}>
             <h3 style={styles.sectionTitle}>
               <School size={20} /> Scolarité
             </h3>
             <div style={styles.infoGrid}>
               <InfoItem icon={Book} label="Niveau" value={etudiant.niveau} highlight />
-              <InfoItem icon={Calendar} label="Année scolaire" value={etudiant.anneeScolaire || '2025/2026'} />
-              <InfoItem icon={CreditCard} label="Code Massar" value={etudiant.codeMassar} highlight />
+              <InfoItem icon={Calendar} label="Année scolaire" value={etudiant.anneeScolaire || 'À vérifier'} />
+              
             </div>
             {etudiant.cours && etudiant.cours.length > 0 && (
               <div style={styles.coursSection}>
@@ -211,19 +294,7 @@ const EtudiantPublic = () => {
             )}
           </div>
 
-          {/* Contact Étudiant */}
-          <div style={styles.section}>
-            <h3 style={styles.sectionTitle}>
-              <Phone size={20} /> Contact Étudiant
-            </h3>
-            <div style={styles.infoGrid}>
-              <InfoItem icon={Phone} label="Téléphone" value={etudiant.telephoneEtudiant} />
-              <InfoItem icon={Mail} label="Email" value={etudiant.email} />
-              <InfoItem icon={Home} label="Adresse" value={etudiant.adresse} />
-            </div>
-          </div>
-
-          {/* Informations de l'école */}
+          
           <div style={styles.schoolInfoSection}>
             <div style={styles.infoBox}>
               <School size={24} color="#dc2626" />
@@ -279,7 +350,7 @@ const EtudiantPublic = () => {
           {/* Footer */}
           <div style={styles.footer}>
             <School size={14} />
-            <span>École Alfred Kastler - Carte valide pour l'année {etudiant.anneeScolaire || '2025/2026'}</span>
+            <span>École Alfred Kastler - Carte valide pour l'année {etudiant.anneeScolaire || 'À vérifier'}</span>
           </div>
         </div>
       </div>

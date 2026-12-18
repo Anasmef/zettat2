@@ -380,7 +380,7 @@ app.get('/api/notifications/stats-absences', authAdminOrInscripteurOrPaiementMan
 }
 
 exports.get13225 = function({ app, authAdminOrInscripteurOrPaiementManager, Etudiant, Paiement, Presence, NotificationSupprimee, Evenement }){
-app.get('/api/notifications', authAdminOrInscripteurOrPaiementManager, async (req, res) => {
+app.get('/api/staff/notifications', authAdminOrInscripteurOrPaiementManager, async (req, res) => {
   try {
     const notifications = [];
     const aujourdHui = new Date();

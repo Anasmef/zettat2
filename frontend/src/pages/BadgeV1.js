@@ -133,9 +133,20 @@ export default function BadgeV1({ publicView }) {
     }
   }
 
-  async function scan() {
+  
+  const [lens, lensSet] =
+    useState('environment');
 
-    if (cam.current) return;
+  const [devices, devicesSet] =
+    useState([]);
+
+  const switching = useRef(false);
+
+  async function scan(value = lens) {
+
+    if (switching.current) return;
+
+    switching.current = true;
 
     ++seq.current;
 
@@ -145,36 +156,110 @@ export default function BadgeV1({ publicView }) {
 
     try {
 
-      const camera = new Html5Qrcode('badge-camera');
+      await stop();
+
+      const camera =
+        new Html5Qrcode('badge-camera');
 
       cam.current = camera;
 
+      const config =
+        ['user', 'environment'].includes(value)
+          ? { facingMode: value }
+          : value;
+
       await camera.start(
-        { facingMode: 'environment' },
-        { fps: 8 },
+        config,
+        {
+          fps: 8
+        },
         text => {
 
           if (cam.current === camera) {
             stop();
             load(text);
           }
+
         }
       );
 
-      if (
-        cam.current !== camera &&
-        camera.isScanning
-      ) {
-        await camera.stop();
+      if (cam.current !== camera) {
+
+        if (camera.isScanning) {
+          await camera.stop();
+        }
+
+        return;
       }
 
-    } catch {
+      const list =
+        await navigator.mediaDevices.enumerateDevices();
 
-      cam.current = null;
+      devicesSet(
+        list.filter(
+          device =>
+            device.kind === 'videoinput' &&
+            device.deviceId
+        )
+      );
+
+    } catch (error) {
+
+      await stop();
 
       tell(
-        'Caméra indisponible. Vérifiez HTTPS et les permissions ou saisissez le code Massar.'
+        'Caméra indisponible. Vérifiez HTTPS, les permissions ou sélectionnez une autre caméra.'
       );
+
+    } finally {
+
+      switching.current = false;
+
+    }
+  }
+
+  async function price(event) {
+
+    event.preventDefault();
+
+    if (busy) return;
+
+    const amount =
+      event.target.elements.tarif.value;
+
+    if (!window.confirm(
+      'Confirmer ' +
+      amount +
+      ' DH par mois pour ' +
+      d.nomComplet +
+      ' ? Tarif fixe.'
+    )) {
+      return;
+    }
+
+    lock(true);
+
+    try {
+
+      await api(
+        'badge/' + d.id,
+        {
+          action: 'Tarif',
+          amount,
+          year: d.anneeScolaire
+        }
+      );
+
+      await load(d.id);
+
+    } catch (error) {
+
+      tell(error.message);
+
+    } finally {
+
+      lock(false);
+
     }
   }
 
@@ -637,7 +722,82 @@ export default function BadgeV1({ publicView }) {
      Scannez la carte ou saisissez le code Massar.
    </p>
 
-              <div id="badge-camera" />
+              
+  <div
+    style={{
+      padding: '16px',
+      margin: '16px 0',
+      background: '#f8fafc',
+      borderRadius: '14px',
+      border: '1px solid #e2e8f0'
+    }}
+  >
+
+    <label
+      style={{
+        display: 'block',
+        fontWeight: 700,
+        color: '#334155',
+        marginBottom: '8px'
+      }}
+    >
+      Sélectionner la caméra
+    </label>
+
+    <select
+      aria-label="Sélectionner la caméra"
+      disabled={busy}
+      value={lens}
+
+      style={{
+        width: '100%',
+        padding: '13px',
+        borderRadius: '10px',
+        border: '1px solid #cbd5e1',
+        background: '#ffffff',
+        fontSize: '16px',
+        color: '#1e293b'
+      }}
+
+      onChange={event => {
+
+        const value = event.target.value;
+
+        lensSet(value);
+
+        if (cam.current) {
+          scan(value);
+        }
+
+      }}
+    >
+
+      <option value="environment">
+        Caméra arrière
+      </option>
+
+      <option value="user">
+        Caméra avant
+      </option>
+
+      {devices.map((device, index) => (
+
+        <option
+          key={device.deviceId}
+          value={device.deviceId}
+        >
+          {device.label ||
+            'Caméra ' + (index + 1)}
+        </option>
+
+      ))}
+
+    </select>
+
+  </div>
+
+  <div id="badge-camera" />
+  
 
               <form
                 onSubmit={event => {
@@ -650,7 +810,7 @@ export default function BadgeV1({ publicView }) {
 
                   <button
                     type="button"
-                    onClick={scan}
+                    onClick={() => scan()}
                   >
                     Scanner
                   </button>
@@ -728,7 +888,89 @@ export default function BadgeV1({ publicView }) {
                   Suivi des mensualités
                 </summary>
 
-                {d.erreur || !d.mois.length ? (
+                
+  {!publicView && !(d.du > 0) && (
+
+    <form
+      onSubmit={price}
+
+      style={{
+        padding: '20px',
+        background: '#fffbeb',
+        border: '1px solid #fde68a',
+        borderRadius: '16px',
+        margin: '18px 0'
+      }}
+    >
+
+      <h3
+        style={{
+          margin: '0 0 10px',
+          color: '#92400e'
+        }}
+      >
+        Définir la mensualité
+      </h3>
+
+      <p>
+        Saisissez le tarif fixé lors de
+        l'inscription de cet élève.
+      </p>
+
+      <label>
+
+        Mensualité (DH)
+
+        <input
+          name="tarif"
+          type="number"
+          min="0.01"
+          max="99999999"
+          step="0.01"
+          placeholder="Exemple : 800"
+          required
+
+          style={{
+            width: '100%',
+            padding: '14px',
+            margin: '10px 0',
+            fontSize: '16px'
+          }}
+        />
+
+      </label>
+
+      <button
+        type="submit"
+        disabled={busy}
+
+        style={{
+          background: '#15803d',
+          padding: '13px 18px',
+          borderRadius: '10px',
+          color: '#ffffff',
+          fontWeight: 700
+        }}
+      >
+        {busy
+          ? 'Enregistrement...'
+          : 'Enregistrer le tarif'}
+      </button>
+
+    </form>
+
+  )}
+
+  {!publicView && d.erreur && (
+
+    <p role="alert">
+      {d.erreur}
+    </p>
+
+  )}
+
+  {!d.mois.length ?
+   (
 
                   <p>
                     {d.erreur || 'Suivi indisponible'}
@@ -750,7 +992,9 @@ export default function BadgeV1({ publicView }) {
                       )}
                     </strong>
 
-                    <b
+                    {d.erreur
+    ? <small>À vérifier</small>
+    : <b
                       style={{
                         color:
                           x.statut === 'Payé'
@@ -761,9 +1005,7 @@ export default function BadgeV1({ publicView }) {
                       {x.statut === 'Payé'
                         ? '🟢'
                         : '🟠'} {x.statut}
-                    </b>
-
-                    {!publicView && (
+                    </b>} {!publicView && !d.erreur && (
                       <>
                         <div className="akCash">
 
