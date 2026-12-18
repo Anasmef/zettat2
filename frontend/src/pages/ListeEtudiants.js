@@ -1549,7 +1549,20 @@ const ListeEtudiants = () => {
 
               <div className="form-row">
                 <div className="form-group">
-                  <label>Année Scolaire *</label>
+                  <label>Mensualité nette (DH)</label>
+
+    <input
+      name="mensualite"
+      required
+      type="number"
+      min="0.01"
+      max="99999999"
+      step="0.01"
+      value={formAjout.mensualite ?? ''}
+      onChange={handleChangeAjout}
+    />
+
+    <label>Année Scolaire *</label>
                   <input
                     type="text"
                     name="anneeScolaire"

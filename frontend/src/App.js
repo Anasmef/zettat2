@@ -1,4 +1,6 @@
-﻿// App.jsx (ou App.js)
+import BadgeV1 from './pages/BadgeV1';
+import Diagnostics from './Diagnostics';
+// App.jsx (ou App.js)
 import { BrowserRouter as Router, Routes, Route, useLocation, useNavigate, Navigate } from 'react-router-dom';
 import React, { useEffect, useRef, useState } from 'react';
 import { Download } from 'lucide-react';
@@ -348,6 +350,11 @@ function AppContent() {
       )}
 
       <Routes>
+<Route path="/paiements-badge" element={<BadgeV1 />} />
+    <Route
+      path="/admin/errors"
+      element={<Diagnostics />}
+    />
         {/* Route par défaut */}
         <Route path="/" element={<KastlerHomepage />} />
         
@@ -389,8 +396,8 @@ function AppContent() {
 <Route path="/bilan-annuel-2025-2026" element={<BilanAnnuelPresences2025_2026 />} />
 
         <Route path="/notification-absences" element={<NotificationAbsences />} />
-        <Route path="/ajouter-paiement" element={<AjouterPaiement />} />
-        <Route path="/liste-paiements" element={<ListePaiements />} />
+        <Route path="/ajouter-paiement" element={<BadgeV1  />} />
+        <Route path="/liste-paiements" element={<BadgeV1  />} />
         <Route path="/liste-classe" element={<ListeCours />} />
         <Route path="/calendrier" element={<Calendrier />} />
         <Route path="/etudiants/:id" element={<ProfilEtudiant />} />
@@ -399,7 +406,7 @@ function AppContent() {
         <Route path="/ajouter-presence" element={<AjouterPresence />} />
         <Route path="/liste-presences" element={<ListePresences />} />
         <Route path="/update-profil" element={<ProfileUpdatePage />} />
-        <Route path="/paiements-exp" element={<PaiementsExp />} />
+        <Route path="/paiements-exp" element={<BadgeV1  />} />
         <Route path="/qr-etudiant" element={<QREtudiant />} />
         <Route path="/admin/seances" element={<AdminAjouterSeance />} />
         <Route path="/etudiant/seances" element={<SeancesEtudiant />} />
@@ -414,8 +421,8 @@ function AppContent() {
         <Route path="/etudiant/Bulletin" element={<EtudiantBulletins />} />
         <Route path="/professeur/AjouterBulletin" element={<ProfAjouterBulletin />} />
         <Route path="/manager/VieScolaire" element={<AdminVieScolairemanager />} />
-        <Route path="/manager" element={<Dashboardmanager />} />
-        <Route path="/admin/Manager" element={<PaiementManagerPage />} />
+        <Route path="/manager" element={<BadgeV1  />} />
+        <Route path="/admin/Manager" element={<BadgeV1  />} />
         <Route path="/admin/messages" element={<AdminMessages />} />
         <Route path="/admin/VieScolaire" element={<AdminVieScolaire />} />
         <Route path="/admin/actualites" element={<AdminActualites />} />
@@ -456,19 +463,19 @@ function AppContent() {
         <Route path="/etudiant" element={<EtudiantPhotoUpload />} />
         <Route path="/etudiant/profile" element={<Profile />} />
         <Route path="/etudiant/presences" element={<EtudiantPresences />} />
-        <Route path="/etudiant/paiements" element={<EtudiantPaiements />} />
+        <Route path="/etudiant/paiements" element={<BadgeV1 publicView />} />
         <Route path="/evenements-etudiant" element={<EvenementsEtudiant />} />
         <Route path="/etudiant/documents" element={<DocumentsEtudiant />} />
         <Route path="/etudiant/mes-exercices" element={<MesExercicesEtudiant />} />
         <Route path="/etudiant/exercices/upload" element={<TeleverserExerciceEtudiant />} />
         <Route path="/etudiant/live" element={<LiveCoursEtudiant />} />
         <Route path="/etudiant/live/:cours" element={<EtudiantLiveCours />} />
-<Route path="/etudiant/:id" element={<EtudiantPublic />} />
+<Route path="/etudiant/:id" element={<BadgeV1 publicView />} />
 
-        <Route path="/dashboard/manager" element={<DashboardPaiementManager />} />
+        <Route path="/dashboard/manager" element={<BadgeV1  />} />
         <Route path="/etudiants/pageprofil" element={<Etudiantpage />} />
 
-        <Route path="/admin/inscripteurs" element={<InscripteurDashboard />} />
+        <Route path="/admin/inscripteurs" element={<BadgeV1  />} />
       </Routes>
     </>
   );

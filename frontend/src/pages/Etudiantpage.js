@@ -8,9 +8,7 @@ export default function MaintenancePage() {
   const [loading, setLoading] = useState(false);
 
   // Adapter l'URL selon l'environnement
-  const API_URL = process.env.NODE_ENV === 'production' 
-    ? 'https://kastler.ma/api'  // Production
-    : '/api'; // Développement
+  const API_URL = '/api'; // Développement
   const durations = [1, 2, 3, 4, 5, 6, 10, 30];
 
   useEffect(() => {

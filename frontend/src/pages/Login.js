@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { clearAppCache } from '../utils/clearCache';
+import { useNavigate } from 'react-router-dom';
 import { 
   User, 
   Lock, 
@@ -19,18 +19,46 @@ import {
 } from 'lucide-react';
 
 const Login = () => {
-  const [email, setEmail] = useState('');
-  const [motDePasse, setMotDePasse] = useState('');
+
+
   const [message, setMessage] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [focusedField, setFocusedField] = useState('');
 
+  const go = useNavigate();
   useEffect(() => {
-    clearAppCache();
-  }, []);
+    
+    const standalone =
+      navigator.standalone ||
+      window.matchMedia?.('(display-mode: standalone)').matches;
 
-const handleLogin = async () => {
+    const token = localStorage.getItem('token');
+    const role = localStorage.getItem('role');
+
+    if (standalone && role === 'prof' && token) {
+      go('/professeur', { replace: true });
+    }
+  
+  }, [go]);
+
+
+const handleLogin = async event => {
+
+  event.preventDefault();
+
+  if (isLoading) return;
+
+  const fields = new FormData(event.currentTarget);
+
+  const email = String(
+    fields.get('email') || ''
+  ).trim();
+
+  const motDePasse = String(
+    fields.get('motDePasse') || ''
+  );
+  
   if (!email || !motDePasse) {
     setMessage('error|Veuillez remplir tous les champs');
     return;
@@ -55,6 +83,11 @@ const handleLogin = async () => {
       localStorage.setItem('role', data.role);
 
       setMessage('success|Connexion réussie ! Redirection en cours...');
+
+
+      if (data.role === 'prof') {
+        return go('/professeur', { replace: true });
+      }
 
       setTimeout(() => {
         if (data.role === 'admin') {
@@ -84,11 +117,7 @@ const handleLogin = async () => {
   }
 };
 
-  const handleKeyPress = (e) => {
-    if (e.key === 'Enter') {
-      handleLogin();
-    }
-  };
+
 
   const handleBackToHome = () => {
     window.location.href = '/';
@@ -594,18 +623,20 @@ const handleLogin = async () => {
               </p>
             </div>
 
-            <div>
+            <form onSubmit={handleLogin} noValidate>
               <div className="input-group">
                 <label className="label">Adresse Email</label>
                 <div className="input-wrapper">
                   <input
-                    type="email" autoComplete="email"
+                    name="email"
+                    type="email"
+                    autoComplete="username"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
                     placeholder="admin@ecole.com"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
                     onFocus={() => setFocusedField('email')}
                     onBlur={() => setFocusedField('')}
-                    onKeyPress={handleKeyPress}
                     className="input"
                     
                     required
@@ -619,13 +650,14 @@ const handleLogin = async () => {
                 <div className="input-wrapper">
                   <input
                     type={showPassword ? "text" : "password"}
+                    name="motDePasse"
                     autoComplete="current-password"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
                     placeholder="Saisissez votre mot de passe"
-                    value={motDePasse}
-                    onChange={(e) => setMotDePasse(e.target.value)}
                     onFocus={() => setFocusedField('password')}
                     onBlur={() => setFocusedField('')}
-                    onKeyPress={handleKeyPress}
                     className="input"
                     
                     required
@@ -642,7 +674,7 @@ const handleLogin = async () => {
               </div>
 
               <button
-                onClick={handleLogin}
+                type="submit"
                 disabled={isLoading}
                 className="login-button"
               >
@@ -669,7 +701,7 @@ const handleLogin = async () => {
                   {messageText}
                 </div>
               )}
-            </div>
+            </form>
 
             <div className="footer">
               © 2025 ABDO Pro - Tous droits réservés

@@ -4,7 +4,7 @@ import { Search, X, RefreshCw, Clock } from 'lucide-react';
 import Sidebar from '../components/Sidebar';
 import { clearAppCache } from '../utils/clearCache';
 
-const API = 'http://localhost:5000/api';
+const API = '/api';
 const authHeaders = () => ({ headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } });
 const fmt = (d) => (d ? new Date(d).toLocaleDateString('fr-FR') : '—');
 

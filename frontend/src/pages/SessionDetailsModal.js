@@ -3,7 +3,7 @@ import axios from 'axios';
 import { Calendar, Book, Clock, Check, X, Users, AlertCircle, Trash2, Edit } from 'lucide-react';
 
 // En local -> serveur local ; en production (kastler.ma) -> même domaine
-const API = window.location.hostname === 'localhost' ? 'http://localhost:5000/api' : '/api';
+const API = '/api';
 const authHeaders = () => ({ headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } });
 
 const statutActuel = (p) => (!p.present ? 'absent' : p.retardMinutes > 0 ? 'retard' : 'present');

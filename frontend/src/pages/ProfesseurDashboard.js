@@ -9,144 +9,277 @@ import ModalMessageRapport from '../components/ModalMessageRapport';
 import { clearAppCache } from '../utils/clearCache';
 
 const ProfesseurDashboard = () => {
-  const [etudiants, setEtudiants] = useState([]);
-  const [cours, setCours] = useState([]);
-  const [presences, setPresences] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [professeur, setProfesseur] = useState(null);
-  const [showRapportModal, setShowRapportModal] = useState(false);
+
 
   const navigate = useNavigate();
 
-  // Fonction pour calculer la tendance de présence par jour
-  const calculerTendancePresence = () => {
-    const derniersSeptJours = [];
-    const aujourdhui = new Date();
-    
-    for (let i = 6; i >= 0; i--) {
-      const date = new Date(aujourdhui);
-      date.setDate(date.getDate() - i);
-      
-      const presencesDuJour = presences.filter(p => {
-        const datePresence = new Date(p.date || p.createdAt);
-        return datePresence.toDateString() === date.toDateString();
-      });
-      
-      const totalDuJour = presencesDuJour.length;
-      const presentsDuJour = presencesDuJour.filter(p => p.present).length;
-      const tauxDuJour = totalDuJour > 0 ? Math.round((presentsDuJour / totalDuJour) * 100) : 0;
-      
-      derniersSeptJours.push({
-        jour: date.toLocaleDateString('fr-FR', { weekday: 'short' }),
-        presence: tauxDuJour,
-        date: date.toISOString().split('T')[0]
-      });
-    }
-    
-    return derniersSeptJours;
+  const [stats, setStats] = useState({
+    days: [],
+    totalCours: 0,
+    totalEtudiants: 0
+  });
+
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const [
+    showRapportModal,
+    setShowRapportModal
+  ] = useState(true);
+
+  const closeRapportModal = () =>
+    setShowRapportModal(false);
+
+  const handleLogout = () => {
+
+    localStorage.removeItem('token');
+    localStorage.removeItem('role');
+
+    sessionStorage.clear();
+
+    clearAppCache();
+
+    navigate('/login', {
+      replace: true
+    });
   };
 
-  // Calculs des statistiques en temps réel
-  const tendancePresence = calculerTendancePresence();
+  const [attempt, retry] =
+    React.useReducer(x => x + 1, 0);
 
-  // Charger les données
+  // Retour sur application ou connexion rétablie
+
   useEffect(() => {
-    const fetchInfos = async () => {
-      const token = localStorage.getItem('token');
-      const role = localStorage.getItem('role');
 
-      if (!token || role !== 'prof') {
-        navigate('/');
-        return;
-      }
-
-      try {
-        const headers = { Authorization: `Bearer ${token}` };
-
-        const [resEt, resCours, resPre] = await Promise.all([
-          fetch('/api/professeur/etudiants', { headers }),
-          fetch('/api/professeur/mes-cours', { headers }),
-          fetch('/api/professeur/presences', { headers })
-        ]);
-
-        if (resEt.ok) {
-          const etudiantsData = await resEt.json();
-          setEtudiants(etudiantsData);
-        }
-        if (resCours.ok) {
-          const coursData = await resCours.json();
-          setCours(coursData);
-        }
-        if (resPre.ok) {
-          const presencesData = await resPre.json();
-          setPresences(presencesData);
-        }
-      } catch (err) {
-        console.error('❌ Erreur chargement:', err);
-        setError(`Erreur de connexion: ${err.message}`);
-      } finally {
-        setLoading(false);
-      }
+    const resume = () => {
+      if (!document.hidden) retry();
     };
 
-    fetchInfos();
-  }, [navigate]);
+    document.addEventListener(
+      'visibilitychange',
+      resume
+    );
 
-  // AFFICHER LE MODAL DE RAPPORTS IMMÉDIATEMENT avant même de charger les données
-  useEffect(() => {
-    // Afficher le modal des rapports IMMÉDIATEMENT
-    setShowRapportModal(true);
-    
-    const fetchProf = async () => {
-      try {
-        const token = localStorage.getItem('token');
-        const res = await fetch('/api/professeur/profile', {
-          headers: { Authorization: `Bearer ${token}` }
-        });
+    window.addEventListener(
+      'online',
+      resume
+    );
 
-        if (res.ok) {
-          const data = await res.json();
-          setProfesseur(data);
-        }
-      } catch (err) {
-        console.error("Erreur de chargement du professeur", err);
-      }
+    return () => {
+
+      document.removeEventListener(
+        'visibilitychange',
+        resume
+      );
+
+      window.removeEventListener(
+        'online',
+        resume
+      );
     };
 
-    fetchProf();
   }, []);
 
-  const handleLogout = async () => {
-    localStorage.removeItem('token');
-    sessionStorage.clear();
-    await clearAppCache();
-    localStorage.removeItem('role');
-    window.location.href = '/';
-  };
+  // Chargement sécurisé du dashboard
 
-  const closeRapportModal = () => {
-    setShowRapportModal(false);
-  };
+  useEffect(() => {
 
-  // Calculs des statistiques
-  const totalCours = cours.length;
-  const totalPresences = presences.length;
-  const totalEtudiants = etudiants.length;
-  const absents = presences.filter(p => !p.present).length;
-  const presents = totalPresences - absents;
-  const tauxPresenceGlobal = totalPresences > 0 ? Math.round((presents / totalPresences) * 100) : 0;
+    const token = localStorage.getItem('token');
 
-  // Données pour les graphiques
+    if (
+      !token ||
+      localStorage.getItem('role') !== 'prof'
+    ) {
+      navigate('/login', {
+        replace: true
+      });
+
+      return;
+    }
+
+    let active = true;
+
+    const ctl = new AbortController();
+
+    const timer = setTimeout(
+      () => ctl.abort(),
+      20000
+    );
+
+    async function load() {
+
+      setLoading(true);
+      setError('');
+
+      try {
+
+        const r = await fetch(
+          '/api/professeur/resume-mobile',
+          {
+            headers: {
+              Authorization: 'Bearer ' + token
+            },
+
+            cache: 'no-store',
+
+            signal: ctl.signal
+          }
+        );
+
+        const data = await r.json()
+          .catch(() => null);
+
+        if (!active) return;
+
+        if (
+          localStorage.getItem('token') !== token
+        ) {
+          return retry();
+        }
+
+        // Session expirée
+
+        if (
+          r.status === 401 ||
+          data?.code === 'SESSION_EXPIRED'
+        ) {
+
+          localStorage.removeItem('token');
+          localStorage.removeItem('role');
+
+          navigate('/login', {
+            replace: true
+          });
+
+          return;
+        }
+
+        // Erreur serveur
+
+        if (
+          !r.ok ||
+          !Array.isArray(data?.days)
+        ) {
+          throw Error(
+            data?.message ||
+            'Service indisponible HTTP ' + r.status
+          );
+        }
+
+        setStats(data);
+
+      } catch (e) {
+
+        if (active) {
+
+          setError(
+            ctl.signal.aborted
+              ? 'Connexion lente. Veuillez réessayer.'
+              : e.message
+          );
+        }
+
+      } finally {
+
+        clearTimeout(timer);
+
+        if (active) setLoading(false);
+      }
+    }
+
+    load();
+
+    return () => {
+
+      active = false;
+
+      clearTimeout(timer);
+
+      ctl.abort();
+    };
+
+  }, [navigate, attempt]);
+
+  // Statistiques
+
+  const {
+    days,
+    totalCours,
+    totalEtudiants
+  } = stats;
+
+  const totalPresences = days.reduce(
+    (s, d) => s + d.n,
+    0
+  );
+
+  const presents = days.reduce(
+    (s, d) => s + d.p,
+    0
+  );
+
+  const tauxPresenceGlobal =
+    totalPresences
+      ? Math.round(
+          100 * presents / totalPresences
+        )
+      : 0;
+
   const presenceData = [
-    { name: 'Présents', value: presents, color: '#22c55e' },
-    { name: 'Absents', value: absents, color: '#ef4444' }
+    {
+      name: 'Présents',
+      value: presents,
+      color: '#22c55e'
+    },
+    {
+      name: 'Absents',
+      value: totalPresences - presents,
+      color: '#ef4444'
+    }
   ];
 
-  const tendanceData = tendancePresence.length > 0 ? tendancePresence : Array.from({ length: 7 }, (_, i) => ({
-    jour: ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'][i],
-    presence: Math.floor(Math.random() * 20) + 70
-  }));
+  // Statistiques des 7 derniers jours
+
+  const opts = {
+    timeZone: 'Africa/Casablanca'
+  };
+
+  const today = new Date()
+    .toLocaleDateString('sv-SE', opts);
+
+  const tendanceData = Array.from(
+    { length: 7 },
+    (_, i) => {
+
+      const date = new Date(
+        today + 'T12:00:00Z'
+      );
+
+      date.setUTCDate(
+        date.getUTCDate() + i - 6
+      );
+
+      const row = days.find(
+        d => d._id ===
+          date.toISOString().slice(0, 10)
+      );
+
+      return {
+
+        jour: date.toLocaleDateString(
+          'fr-FR',
+          {
+            ...opts,
+            weekday: 'short'
+          }
+        ),
+
+        presence: row?.n
+          ? Math.round(100 * row.p / row.n)
+          : 0
+      };
+    }
+  );
 
   const StatCard = ({ title, value, icon: Icon, colorClass, subtitle }) => (
     <div className={`stat-card ${colorClass}`}>
@@ -186,7 +319,7 @@ const ProfesseurDashboard = () => {
           <p className="error-message">{error}</p>
           <div className="error-actions">
             <button 
-              onClick={() => window.location.reload()}
+              onClick={() => retry()}
               className="error-btn primary"
             >
               Réessayer

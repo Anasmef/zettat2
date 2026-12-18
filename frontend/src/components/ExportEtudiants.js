@@ -160,9 +160,7 @@ const ExportEtudiants = ({ etudiants, onClose }) => {
     // - En dev (localhost:3000), le backend Express tourne sur le port 5000 du même hôte.
     // - En production, on suppose que le reverse proxy (nginx) sert le frontend ET
     //   redirige /uploads vers le backend sur le MÊME domaine (pas besoin de port).
-    const { protocol, hostname } = window.location;
-    const estEnDev = hostname === 'localhost' || hostname === '127.0.0.1';
-    const origineBackend = estEnDev ? `${protocol}//${hostname}:5000` : `${protocol}//${hostname}`;
+    const origineBackend = window.location.origin;
 
     return `${origineBackend}${chemin}`;
   };
@@ -208,7 +206,7 @@ const ExportEtudiants = ({ etudiants, onClose }) => {
     if (!blob.type || !blob.type.startsWith('image/')) {
       throw new Error(
         `Le contenu récupéré n'est pas une image (content-type: "${blob.type || 'inconnu'}"). ` +
-        `Vérifie que l'URL "${url}" est bien absolue (http://localhost:5000/...) et accessible directement dans un nouvel onglet.`
+        `Vérifie que l'URL "${url}" est bien absolue (/uploads/...) et accessible directement dans un nouvel onglet.`
       );
     }
 

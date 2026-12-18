@@ -8,7 +8,6 @@ import { clearAppCache } from '../utils/clearCache';
 import SessionDetailsModal from './SessionDetailsModal';
 
 // En local -> serveur local ; en production (kastler.ma) -> même domaine
-const API_BASE = window.location.hostname === 'localhost' ? 'http://localhost:5000' : '';
 
 // Recalcule les statistiques d'une session après modification/suppression
 const recalcSession = (sess) => {
@@ -55,7 +54,7 @@ const ListePresences = () => {
       try {
         setLoading(true);
         const token = localStorage.getItem('token');
-        const res = await axios.get(`${API_BASE}/api/presences`, {
+        const res = await axios.get(`/api/presences`, {
           headers: { Authorization: `Bearer ${token}` }
         });
 
@@ -458,7 +457,7 @@ const ListePresences = () => {
     const calculateStudentStats = async (etudiantId) => {
       try {
         const token = localStorage.getItem('token');
-        const response = await axios.get(`${API_BASE}/api/presences/stats/${etudiantId}`, {
+        const response = await axios.get(`/api/presences/stats/${etudiantId}`, {
           headers: { Authorization: `Bearer ${token}` }
         });
         return {
@@ -535,7 +534,7 @@ const ListePresences = () => {
               let telEtudiant = '—';
 
               try {
-                const etudiantResponse = await axios.get(`${API_BASE}/api/etudiants/${p.etudiant?._id}`, {
+                const etudiantResponse = await axios.get(`/api/etudiants/${p.etudiant?._id}`, {
                   headers: { Authorization: `Bearer ${token}` }
                 });
                 telMere = etudiantResponse.data.telephoneMere || '—';

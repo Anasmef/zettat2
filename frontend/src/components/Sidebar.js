@@ -79,6 +79,12 @@ const Sidebar = ({ onLogout }) => {
 
   // Navigation items for Admin
   const adminNavigationItems = [
+
+    {
+      path: '/admin/errors',
+      label: 'Diagnostic',
+      icon: AlertTriangle
+    },
     {
       path: '/admin',
       label: 'Dashboard',
@@ -274,7 +280,29 @@ const Sidebar = ({ onLogout }) => {
     }
   };
 
-  const navigationItems = getNavigationItems();
+  
+  const navigationItems = getNavigationItems()
+    .filter(i => ![
+      '/ajouter-paiement',
+      '/liste-paiements',
+      '/paiements-exp',
+      '/admin/inscripteurs',
+      '/admin/Manager'
+    ].includes(i.path));
+
+  if ([
+    'admin',
+    'paiement_manager',
+    'inscripteur'
+  ].includes(userRole)) {
+
+    navigationItems.push({
+      path: '/paiements-badge',
+      icon: QrCode,
+      label: 'Paiements • Badge'
+    });
+  }
+  
 
   // Get sidebar title based on role
   const getSidebarTitle = () => {

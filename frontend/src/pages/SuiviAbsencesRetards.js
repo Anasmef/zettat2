@@ -7,7 +7,7 @@ import Sidebar from '../components/Sidebar';
 import { clearAppCache } from '../utils/clearCache';
 
 // En local -> serveur local ; en production (kastler.ma) -> même domaine
-const API = window.location.hostname === 'localhost' ? 'http://localhost:5000/api' : '/api';
+const API = '/api';
 const TZ = 'Africa/Casablanca';
 const authHeaders = () => ({ headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } });
 

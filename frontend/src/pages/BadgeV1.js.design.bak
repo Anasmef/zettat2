@@ -1,0 +1,537 @@
+
+import React, {
+  useState,
+  useRef,
+  useEffect
+} from 'react';
+
+import { useParams } from 'react-router-dom';
+import { Html5Qrcode } from 'html5-qrcode';
+import Sidebar from '../components/Sidebar';
+
+const dh = n => (n / 100).toFixed(2) + ' DH';
+
+async function api(path, body) {
+
+  const headers = {};
+
+  if (!path.includes('/public/')) {
+    headers.Authorization =
+      'Bearer ' + localStorage.getItem('token');
+  }
+
+  if (body) {
+    headers['Content-Type'] = 'application/json';
+  }
+
+  const response = await fetch('/api/' + path, {
+    headers,
+    method: body ? 'POST' : 'GET',
+    body: JSON.stringify(body),
+    cache: 'no-store'
+  });
+
+  const data = await response.json().catch(() => null);
+
+  if (!response.ok || !data) {
+    throw Error(
+      data?.message ||
+      'Erreur serveur ' + response.status
+    );
+  }
+
+  return data;
+}
+
+export default function BadgeV1({ publicView }) {
+
+  const { id } = useParams();
+
+  const [d, set] = useState(null);
+  const [msg, tell] = useState('');
+  const [code, input] = useState('');
+  const [edit, choose] = useState(null);
+  const [amount, change] = useState('');
+  const [busy, lock] = useState(false);
+
+  const cam = useRef(null);
+  const seq = useRef(0);
+
+  async function stop() {
+
+    const camera = cam.current;
+
+    cam.current = null;
+
+    if (camera?.isScanning) {
+      await camera.stop().catch(() => {});
+    }
+  }
+
+  useEffect(() => {
+
+    let active = true;
+
+    set(null);
+    tell('');
+
+    if (publicView) {
+
+      api(
+        id
+          ? 'etudiants/public/' + encodeURIComponent(id)
+          : 'etudiant/paiements'
+      )
+      .then(data => {
+        if (active) set(data);
+      })
+      .catch(() => {
+        if (active) tell('Fiche indisponible');
+      });
+    }
+
+    return () => {
+      active = false;
+      stop();
+    };
+
+  }, [id, publicView]);
+
+  async function load(raw) {
+
+    const request = ++seq.current;
+
+    set(null);
+    choose(null);
+    tell('');
+
+    const text = raw.trim();
+
+    const key =
+      text.match(
+        /\/etudiant\/([a-f0-9]{24})\/?(?:[?#].*)?$/i
+      )?.[1] || text;
+
+    if (!/^[\w-]{1,50}$/.test(key)) {
+      return tell('Badge invalide');
+    }
+
+    try {
+
+      const data = await api('badge/' + key);
+
+      if (request === seq.current) {
+        set(data);
+        input('');
+      }
+
+    } catch (err) {
+
+      if (request === seq.current) {
+        tell(err.message);
+      }
+    }
+  }
+
+  async function scan() {
+
+    if (cam.current) return;
+
+    ++seq.current;
+
+    set(null);
+    choose(null);
+    tell('');
+
+    try {
+
+      const camera = new Html5Qrcode('badge-camera');
+
+      cam.current = camera;
+
+      await camera.start(
+        { facingMode: 'environment' },
+        { fps: 8 },
+        text => {
+
+          if (cam.current === camera) {
+            stop();
+            load(text);
+          }
+        }
+      );
+
+      if (
+        cam.current !== camera &&
+        camera.isScanning
+      ) {
+        await camera.stop();
+      }
+
+    } catch {
+
+      cam.current = null;
+
+      tell(
+        'Caméra indisponible. Vérifiez HTTPS et les permissions ou saisissez le code Massar.'
+      );
+    }
+  }
+
+  async function save(event) {
+
+    event.preventDefault();
+
+    if (busy) return;
+
+    const { x, action } = edit;
+
+    const reason =
+      event.target.elements.reason?.value || '';
+
+    lock(true);
+    tell('');
+
+    try {
+
+      await api('badge/' + d.id, {
+        action,
+        amount,
+        reason,
+        mois: x.mois,
+        before: x.paye,
+        v: d.v,
+        du: d.du,
+        year: d.anneeScolaire
+      });
+
+      await load(d.id);
+
+    } catch (err) {
+
+      set(null);
+      choose(null);
+
+      tell(
+        err.message +
+        ' — Rescannez avant tout nouvel encaissement.'
+      );
+
+    } finally {
+      lock(false);
+    }
+  }
+
+  return (
+    <div className="badgeV">
+
+      <style>{'.badgeV{background:#f1f5f9;min-height:100vh;color:#142b46}.badgeV main{padding:76px 16px}.badgeV section{max-width:980px;background:white;margin:auto;padding:18px;border-radius:18px;box-shadow:0 8px 32px #1234560d}.badgeV section :is(button,input){padding:10px;border:1px solid #cad5e5;border-radius:9px;margin:4px;max-width:100%;font-size:16px}.badgeV section button{background:#105b69;color:white;cursor:pointer}.badgeV button:disabled{opacity:.45}.badgeV article{padding:14px 0;border-bottom:1px solid #dde5ef;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.badgeV form{width:100%}.badgeV summary{cursor:pointer;padding:16px 0;font-weight:700}.badgeV fieldset{border:0;padding:0}.badgeV img{border-radius:14px}#badge-camera{max-width:360px;margin:auto}@media(min-width:769px){.badgeV:has(.sidebar.show)>main{margin-left:280px}}'}</style>
+
+      {!publicView && (
+        <Sidebar
+          onLogout={() => {
+            localStorage.removeItem('token');
+            localStorage.removeItem('role');
+            window.location.assign('/login');
+          }}
+        />
+      )}
+
+      <main>
+        <section>
+
+          {!publicView && (
+            <>
+              <h2>Paiements par badge</h2>
+
+              <div id="badge-camera" />
+
+              <form
+                onSubmit={event => {
+                  event.preventDefault();
+                  stop();
+                  load(code);
+                }}
+              >
+                <fieldset disabled={busy}>
+
+                  <button
+                    type="button"
+                    onClick={scan}
+                  >
+                    Scanner
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={stop}
+                  >
+                    Arrêter
+                  </button>
+
+                  <input
+                    placeholder="Code Massar ou QR"
+                    required
+                    value={code}
+                    onChange={e => input(e.target.value)}
+                  />
+
+                  <button>Rechercher</button>
+
+                </fieldset>
+              </form>
+            </>
+          )}
+
+          <p role="alert" style={{ color: '#b42318' }}>
+            {msg}
+          </p>
+
+          {d && (
+            <>
+              {d.image && (
+                <img
+                  src={d.image}
+                  width="72"
+                  alt=""
+                />
+              )}
+
+              <h2>{d.nomComplet}</h2>
+
+              <p>
+                {d.niveau} · {d.anneeScolaire} {d.codeMassar}
+              </p>
+
+              {publicView && (
+                <p>
+                  {d.actif ? 'Actif' : 'Inactif'}
+                  {' · '}
+                  {d.autorise
+                    ? 'Sortie autorisée'
+                    : 'Sortie non autorisée'}
+                </p>
+              )}
+
+              <details open={!publicView}>
+
+                <summary>
+                  Suivi des mensualités
+                </summary>
+
+                {d.erreur || !d.mois.length ? (
+
+                  <p>
+                    {d.erreur || 'Suivi indisponible'}
+                  </p>
+
+                ) : d.mois.map(x => (
+
+                  <article key={x.mois}>
+
+                    <strong>
+                      {new Date(
+                        x.mois + '-15'
+                      ).toLocaleDateString(
+                        'fr-FR',
+                        {
+                          month: 'long',
+                          year: 'numeric'
+                        }
+                      )}
+                    </strong>
+
+                    <b
+                      style={{
+                        color:
+                          x.statut === 'Payé'
+                            ? '#087548'
+                            : '#a34c05'
+                      }}
+                    >
+                      {x.statut === 'Payé'
+                        ? '🟢'
+                        : '🟠'} {x.statut}
+                    </b>
+
+                    {!publicView && (
+                      <>
+                        <span>
+                          Dû {dh(d.du)}
+                          {' · '}
+                          Versé {dh(x.paye)}
+                          {' · '}
+                          Reste {dh(x.reste)}
+                        </span>
+
+                        <div>
+                          {[
+                            'Valider',
+                            'En cours',
+                            'Modifier'
+                          ].map(action => (
+
+                            <button
+                              key={action}
+                              disabled={
+                                busy ||
+                                (
+                                  action === 'Modifier'
+                                    ? !x.paye
+                                    : !x.reste
+                                )
+                              }
+                              style={{
+                                background:
+                                  action === 'Valider'
+                                    ? '#15803d'
+                                    : action === 'Modifier'
+                                      ? '#2563eb'
+                                      : '#b45309'
+                              }}
+                              onClick={() => {
+                                choose({ x, action });
+                                change('');
+                              }}
+                            >
+                              {action}
+                            </button>
+
+                          ))}
+                        </div>
+
+                        {edit?.x === x && (
+
+                          <form onSubmit={save}>
+
+                            {edit.action === 'Valider' ? (
+
+                              'Encaisser le solde ' +
+                              dh(x.reste)
+
+                            ) : (
+
+                              <>
+                                <label>
+
+                                  {edit.action === 'Modifier'
+                                    ? 'Nouveau cumul versé'
+                                    : 'Nouveau versement'}
+
+                                  {' (DH)'}
+
+                                  <input
+                                    type="number"
+                                    required
+                                    step=".01"
+                                    min={
+                                      edit.action === 'Modifier'
+                                        ? 0
+                                        : 0.01
+                                    }
+                                    max={
+                                      (
+                                        edit.action === 'Modifier'
+                                          ? d.du
+                                          : x.reste
+                                      ) / 100
+                                    }
+                                    value={amount}
+                                    onChange={e =>
+                                      change(e.target.value)
+                                    }
+                                  />
+
+                                </label>
+
+                                {edit.action === 'Modifier' && (
+
+                                  <input
+                                    name="reason"
+                                    placeholder="Motif obligatoire"
+                                    minLength={3}
+                                    maxLength={250}
+                                    required
+                                  />
+
+                                )}
+
+                                <p>
+                                  Reste après opération
+                                  {' '}
+                                  {dh(
+                                    (
+                                      edit.action === 'Modifier'
+                                        ? d.du
+                                        : x.reste
+                                    ) -
+                                    Math.round(
+                                      Number(amount) * 100
+                                    )
+                                  )}
+                                </p>
+                              </>
+                            )}
+
+                            <button disabled={busy}>
+                              Confirmer
+                            </button>
+
+                            <button
+                              disabled={busy}
+                              type="button"
+                              onClick={() => choose(null)}
+                            >
+                              Annuler
+                            </button>
+
+                          </form>
+                        )}
+
+                      </>
+                    )}
+
+                  </article>
+
+                ))}
+
+              </details>
+
+              {!publicView && (
+
+                <details>
+
+                  <summary>Journal badge</summary>
+
+                  {d.journal.map((j, i) => (
+
+                    <p key={i}>
+
+                      {new Date(
+                        j.date
+                      ).toLocaleString('fr-FR')}
+
+                      {' · '}{j.mois}
+                      {' · '}{j.action}
+                      {' · '}{dh(j.delta)}
+                      {' · '}{j.role}
+                      {' '}{j.by}
+                      {' '}{j.reason}
+
+                    </p>
+
+                  ))}
+
+                </details>
+
+              )}
+
+            </>
+          )}
+
+        </section>
+      </main>
+
+    </div>
+  );
+}
