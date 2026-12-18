@@ -182,7 +182,6 @@ const EtudiantPublic = () => {
       marginBottom: '18px',
       border: '1px solid #e2e8f0'
     }}
-    open
   >
 
     <summary
