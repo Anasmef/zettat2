@@ -350,7 +350,26 @@ function AppContent() {
       )}
 
       <Routes>
-<Route path="/paiements-badge" element={<BadgeV1 />} />
+<Route path="/paiements-badge" element={['admin', 'inscripteur'].includes(
+    localStorage.getItem('role')
+  )
+
+    ? <BadgeV1 />
+
+    : <Navigate
+
+        replace
+
+        to={
+          localStorage.getItem('role')
+          === 'paiement_manager'
+
+            ? '/manager'
+
+            : '/login'
+        }
+
+      />} />
     <Route
       path="/admin/errors"
       element={<Diagnostics />}
@@ -396,8 +415,8 @@ function AppContent() {
 <Route path="/bilan-annuel-2025-2026" element={<BilanAnnuelPresences2025_2026 />} />
 
         <Route path="/notification-absences" element={<NotificationAbsences />} />
-        <Route path="/ajouter-paiement" element={<BadgeV1  />} />
-        <Route path="/liste-paiements" element={<BadgeV1  />} />
+        <Route path="/ajouter-paiement" element={<Navigate replace to="/paiements-badge" />} />
+        <Route path="/liste-paiements" element={<Navigate replace to="/paiements-badge" />} />
         <Route path="/liste-classe" element={<ListeCours />} />
         <Route path="/calendrier" element={<Calendrier />} />
         <Route path="/etudiants/:id" element={<ProfilEtudiant />} />
@@ -406,7 +425,7 @@ function AppContent() {
         <Route path="/ajouter-presence" element={<AjouterPresence />} />
         <Route path="/liste-presences" element={<ListePresences />} />
         <Route path="/update-profil" element={<ProfileUpdatePage />} />
-        <Route path="/paiements-exp" element={<BadgeV1  />} />
+        <Route path="/paiements-exp" element={<Navigate replace to="/paiements-badge" />} />
         <Route path="/qr-etudiant" element={<QREtudiant />} />
         <Route path="/admin/seances" element={<AdminAjouterSeance />} />
         <Route path="/etudiant/seances" element={<SeancesEtudiant />} />
@@ -421,8 +440,8 @@ function AppContent() {
         <Route path="/etudiant/Bulletin" element={<EtudiantBulletins />} />
         <Route path="/professeur/AjouterBulletin" element={<ProfAjouterBulletin />} />
         <Route path="/manager/VieScolaire" element={<AdminVieScolairemanager />} />
-        <Route path="/manager" element={<BadgeV1  />} />
-        <Route path="/admin/Manager" element={<BadgeV1  />} />
+        <Route path="/manager" element={<Dashboardmanager />} />
+        <Route path="/admin/Manager" element={<Navigate replace to="/paiements-badge" />} />
         <Route path="/admin/messages" element={<AdminMessages />} />
         <Route path="/admin/VieScolaire" element={<AdminVieScolaire />} />
         <Route path="/admin/actualites" element={<AdminActualites />} />
@@ -472,10 +491,10 @@ function AppContent() {
         <Route path="/etudiant/live/:cours" element={<EtudiantLiveCours />} />
 <Route path="/etudiant/:id" element={<EtudiantPublic />} />
 
-        <Route path="/dashboard/manager" element={<BadgeV1  />} />
+        <Route path="/dashboard/manager" element={<Navigate replace to="/manager" />} />
         <Route path="/etudiants/pageprofil" element={<Etudiantpage />} />
 
-        <Route path="/admin/inscripteurs" element={<BadgeV1  />} />
+        <Route path="/admin/inscripteurs" element={<Navigate replace to="/liste-etudiants" />} />
       </Routes>
     </>
   );

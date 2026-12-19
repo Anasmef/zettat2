@@ -13,6 +13,65 @@ module.exports=function install(app, db, E, P, L, auth, student) {
   // Désactiver les anciennes écritures
   // sans supprimer les anciennes données.
 
+  
+  function guardFinance(req, res, next) {
+
+    if (req.method === 'OPTIONS') {
+      return next();
+    }
+
+    return auth(req, res, () => {
+
+      if (
+
+        !req.user?._id ||
+
+        ![
+          'admin',
+          'inscripteur'
+        ].includes(req.userRole)
+
+      ) {
+
+        return res.status(403).json({
+
+          message:
+            'Accès financier refusé'
+
+        });
+
+      }
+
+      next();
+
+    });
+
+  }
+
+  app.use(
+
+    [
+
+      '/api/badge',
+
+      '/api/badge-grid',
+
+      '/api/paiements',
+
+      '/api/paiements-mensuels',
+
+      '/api/paiement-manager',
+
+      '/api/etudiants/:id/finance',
+
+      '/api/etudiants/:id/frais-inscription'
+
+    ],
+
+    guardFinance
+
+  );
+
   app.use(
     ['/api/paiements', '/api/paiements-mensuels'],
     (req, res, next) => {

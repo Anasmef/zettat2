@@ -1,3 +1,4 @@
+import ManagerMenu from './Sidebarmanager';
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { 
@@ -281,7 +282,13 @@ const Sidebar = ({ onLogout }) => {
   };
 
   
-  const navigationItems = getNavigationItems()
+  if (userRole === 'paiement_manager') {
+
+      return <ManagerMenu />;
+
+    }
+
+    const navigationItems = getNavigationItems()
     .filter(i => ![
       '/ajouter-paiement',
       '/liste-paiements',
