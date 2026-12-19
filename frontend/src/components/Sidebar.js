@@ -35,7 +35,9 @@ const Sidebar = ({ onLogout }) => {
   const location = useLocation();
   const [isOpen, setIsOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
-  const [userRole, setUserRole] = useState('');
+  const [userRole, setUserRole] = useState(
+    () => localStorage.getItem('role') || ''
+  );
 
   // Get user role from localStorage
   useEffect(() => {
@@ -200,43 +202,7 @@ const Sidebar = ({ onLogout }) => {
   ];
 
   // Navigation items for Inscripteur (extended permissions)
-  const inscripteurNavigationItems = [
-    {
-      path: '/admin/inscripteurs',
-      label: 'Dashboard',
-      icon: Home
-    },
-    {
-      path: '/liste-classe',
-      label: 'Classes',
-      icon: BookOpen
-    },
-    {
-      path: '/liste-etudiants',
-      label: 'Étudiants',
-      icon: Users
-    },
-    {
-      path: '/liste-professeurs',
-      label: 'Professeurs',
-      icon: User
-    },
-    {
-      path: '/admin/seances',
-      label: 'Séances',
-      icon: Clock
-    },
-    {
-      path: '/calendrier',
-      label: 'Calendrier',
-      icon: Calendar
-    },
-    {
-      path: '/liste-presences',
-      label: 'Liste Présences',
-      icon: ClipboardList
-    }
-  ];
+  const inscripteurNavigationItems = [];
 
   // Navigation items for Paiement Manager
   const paiementManagerNavigationItems = [
@@ -843,7 +809,18 @@ const Sidebar = ({ onLogout }) => {
 
         <nav className="sidebar-nav">
           <div className="nav-section">
-            {navigationItems.map((item) => {
+            {(
+    userRole === 'inscripteur'
+
+      ? [{
+          path: '/paiements-badge',
+          label: 'Paiements par badge',
+          icon: QrCode
+        }]
+
+      : navigationItems
+
+  ).map((item) => {
               const IconComponent = item.icon;
               return (
                 <button

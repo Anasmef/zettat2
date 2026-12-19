@@ -494,7 +494,7 @@ function AppContent() {
         <Route path="/dashboard/manager" element={<Navigate replace to="/manager" />} />
         <Route path="/etudiants/pageprofil" element={<Etudiantpage />} />
 
-        <Route path="/admin/inscripteurs" element={<Navigate replace to="/liste-etudiants" />} />
+        <Route path="/admin/inscripteurs" element={<Navigate replace to="/paiements-badge" />} />
       </Routes>
     </>
   );

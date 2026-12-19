@@ -1,7 +1,7 @@
 {
   "files": {
     "main.css": "/static/css/main.0741e913.css",
-    "main.js": "/static/js/main.dacc9ad9.js",
+    "main.js": "/static/js/main.da951a87.js",
     "static/js/977.4e994f94.chunk.js": "/static/js/977.4e994f94.chunk.js",
     "static/js/455.578a2727.chunk.js": "/static/js/455.578a2727.chunk.js",
     "static/media/logo-kastler.png": "/static/media/logo-kastler.08537a9084074efaf669.png",
@@ -9,12 +9,12 @@
     "static/media/axios.cjs": "/static/media/axios.bd91d4005236f3ccd56e.cjs",
     "index.html": "/index.html",
     "main.0741e913.css.map": "/static/css/main.0741e913.css.map",
-    "main.dacc9ad9.js.map": "/static/js/main.dacc9ad9.js.map",
+    "main.da951a87.js.map": "/static/js/main.da951a87.js.map",
     "977.4e994f94.chunk.js.map": "/static/js/977.4e994f94.chunk.js.map",
     "455.578a2727.chunk.js.map": "/static/js/455.578a2727.chunk.js.map"
   },
   "entrypoints": [
     "static/css/main.0741e913.css",
-    "static/js/main.dacc9ad9.js"
+    "static/js/main.da951a87.js"
   ]
 }
