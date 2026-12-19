@@ -27,7 +27,370 @@ module.exports=function install(app, db, E, P, L, auth, student) {
     }
   );
 
-  function handler(staff) {
+  
+function calc(e, record, legacy, monthly) {
+
+  const year =
+    e.anneeScolaire;
+
+  const start =
+    Number(
+      e.anneeScolaire.slice(0, 4)
+    );
+
+  const document = record;
+
+  const journal =
+    record?.journal || [];
+
+  const du = record?.override
+    ? record.du
+    : cents(e.mensualite);
+
+  const rows = Array.from(
+          { length: 10 },
+          (_, i) => ({
+            mois:
+              (i < 4 ? start : start + 1) +
+              '-' +
+              String((i + 8) % 12 + 1).padStart(2, '0'),
+            paye: 0
+          })
+        );
+
+        let erreur =
+          !(du > 0) ||
+          (document && document.du !== du)
+            ? 'Mensualité à vérifier à l’inscription'
+            : '';
+
+        // Vérification des anciens paiements
+        // qui ne disposent pas d'une répartition précise.
+
+        const anciens=legacy;
+
+        for (const p of anciens) {
+
+          const date = new Date(p.moisDebut);
+
+          const k =
+            date.getUTCFullYear() * 12 +
+            date.getUTCMonth();
+
+          if (
+            !p.moisDebut ||
+            !Number.isFinite(k) ||
+            !(p.nombreMois > 0) ||
+            (
+              k < start * 12 + 18 &&
+              k + Number(p.nombreMois) > start * 12 + 8
+            )
+          ) {
+            erreur = 'Ancien paiement à rapprocher';
+          }
+        }
+
+        // Lecture des mensualités existantes.
+
+        const paiements = monthly;
+
+        for (const p of paiements) {
+
+          if (
+            p.anneeScolaire === year &&
+            !p.moisConcernes?.length
+          ) {
+            erreur = 'Mois manquant';
+          }
+
+          for (const m of p.moisConcernes || []) {
+
+            const row = rows.find(
+              x => x.mois === m.mois
+            );
+
+            if (!row) {
+              if (p.anneeScolaire === year) {
+                erreur = 'Mois incohérent';
+              }
+              continue;
+            }
+
+            if (p.anneeScolaire !== year) {
+              erreur = 'Année incohérente';
+              continue;
+            }
+
+            if (
+              p.typePaiement === 'Chèque' &&
+              p.statutCheque !== 'Encaissé'
+            ) {
+              if (
+                !['Rejeté', 'Expiré'].includes(
+                  p.statutCheque
+                )
+              ) {
+                erreur = 'Chèque à vérifier';
+              }
+
+              continue;
+            }
+
+            row.paye += cents(m.montantPaye);
+          }
+        }
+
+        // Calcul du solde.
+
+        for (const row of rows) {
+
+          for (const event of journal) {
+            if (event.mois === row.mois) {
+              row.paye += event.delta;
+            }
+          }
+
+          row.reste = du - row.paye;
+
+          if (
+            !Number.isSafeInteger(row.paye) ||
+            row.paye < 0 ||
+            row.reste < 0
+          ) {
+            erreur = 'Historique à vérifier';
+          }
+
+          row.statut =
+            row.reste === 0 ? 'Payé' : 'En cours';
+        }
+
+        
+
+  return {
+    rows,
+    du,
+    erreur
+  };
+
+}
+
+app.get(
+  '/api/badge-grid',
+  auth,
+
+  async (req, res) => {
+
+    res.set(
+      'Cache-Control',
+      'private, no-store'
+    );
+
+    if (global.maintenanceMode) {
+      return res.sendStatus(503);
+    }
+
+    if (
+      !req.user?._id ||
+      ![
+        'admin',
+        'paiement_manager',
+        'inscripteur'
+      ].includes(req.userRole)
+    ) {
+
+      return res.sendStatus(403);
+    }
+
+    try {
+
+      const filter = {
+        hidden: {
+          $ne: true
+        }
+      };
+
+      const years = (
+
+        await E.distinct(
+          'anneeScolaire',
+          filter
+        )
+
+      ).filter(
+
+        year =>
+          /^\d{4}\/\d{4}$/.test(year) &&
+          +year.slice(5) ===
+          +year.slice(0, 4) + 1
+
+      ).sort().reverse();
+
+      const year =
+        req.query.year || years[0];
+
+      if (!year) {
+
+        return res.json({
+          years,
+          items: []
+        });
+      }
+
+      if (!years.includes(year)) {
+        return res.sendStatus(400);
+      }
+
+      const students = await E.find({
+
+        ...filter,
+
+        anneeScolaire: year
+
+      })
+
+      .select(
+        'nomComplet codeMassar niveau mensualite anneeScolaire'
+      )
+
+      .sort({
+        nomComplet: 1
+      })
+
+      .lean();
+
+      const items = [];
+
+      for (
+        let i = 0;
+        i < students.length;
+        i += 200
+      ) {
+
+        const batch =
+          students.slice(i, i + 200);
+
+        const ids =
+          batch.map(e => e._id);
+
+        const etudiant = {
+          $in: ids
+        };
+
+        const [docs, old, pay] =
+          await Promise.all([
+
+            db.connection
+              .collection('badge_v1')
+
+              .find({
+                _id: {
+                  $in: ids.map(
+                    id => id + ':' + year
+                  )
+                }
+              })
+
+              .toArray(),
+
+            L.find({ etudiant })
+
+              .select(
+                'etudiant moisDebut nombreMois'
+              )
+
+              .lean(),
+
+            P.find({
+
+              etudiant,
+
+              type: 'mensuel'
+
+            })
+
+            .select(
+              'etudiant anneeScolaire moisConcernes typePaiement statutCheque'
+            )
+
+            .lean()
+
+          ]);
+
+        for (const e of batch) {
+
+          const id =
+            String(e._id);
+
+          const match = payment =>
+            String(payment.etudiant) === id;
+
+          const {
+            du,
+            rows,
+            erreur
+          } = calc(
+
+            e,
+
+            docs.find(
+              t => t._id === id + ':' + year
+            ),
+
+            old.filter(match),
+
+            pay.filter(match)
+
+          );
+
+          items.push({
+
+            id,
+
+            name: e.nomComplet,
+
+            code: e.codeMassar,
+
+            level: e.niveau,
+
+            du,
+
+            error: erreur,
+
+            paid: erreur
+              ? []
+              : rows.map(m => m.paye)
+
+          });
+        }
+      }
+
+      return res.json({
+
+        years,
+
+        year,
+
+        items
+
+      });
+
+    } catch (err) {
+
+      console.error(
+        'Badge grid error',
+        err.name
+      );
+
+      res.status(500).json({
+        message: 'Liste indisponible'
+      });
+
+    }
+
+  }
+);
+
+function handler(staff) {
 
     return async (req, res) => {
 
@@ -138,178 +501,155 @@ module.exports=function install(app, db, E, P, L, auth, student) {
         const journal = document?.journal || [];
 
         
-  const du = cents(e.mensualite);
+  
+
+const [legacy, monthly] =
+  await Promise.all([
+
+    L.find({
+      etudiant: e._id
+    }).lean(),
+
+    P.find({
+      etudiant: e._id,
+      type: 'mensuel'
+    }).lean()
+
+  ]);
+
+const { rows, du, erreur } =
+  calc(
+    e,
+    document,
+    legacy,
+    monthly
+  );
+
+if (
+  staff &&
+  req.method === 'POST' &&
+  req.body?.action === 'Tarif'
+) {
+
+  const b = req.body;
+
+  const n = cents(b.amount);
+
+  const reason =
+    String(b.reason || '').trim();
 
   if (
-    staff &&
-    req.method === 'POST' &&
-    req.body?.action === 'Tarif'
+    !(n > 0) ||
+    n === du ||
+    reason.length < 3 ||
+    reason.length > 200
   ) {
 
-    const price = cents(req.body.amount);
+    return fail(
+      'Vérifiez le tarif et le motif'
+    );
+  }
 
-    if (
-      !(price > 0) ||
-      du > 0 ||
-      document ||
-      req.body.year !== e.anneeScolaire
-    ) {
+  if (
+    b.year !== e.anneeScolaire ||
+    b.v !== version ||
+    b.before !== (du || 0)
+  ) {
 
-      return fail(
-        'Tarif déjà enregistré ou à vérifier',
-        409
-      );
+    return fail(
+      'Rechargez la fiche',
+      409
+    );
+  }
 
-    }
+  const simulation = calc(
 
-    const resultTarif = await E.updateOne(
-      {
-        _id: e._id,
-        anneeScolaire: e.anneeScolaire,
-        mensualite: {
-          $in: [null, 0]
-        }
-      },
-      {
-        $set: {
-          mensualite: price / 100
-        }
-      }
+    e,
+
+    {
+      ...document,
+      du: n,
+      override: true
+    },
+
+    legacy,
+    monthly
+  );
+
+  if (simulation.erreur) {
+
+    return fail(
+      'Historique ambigu ou montant versé supérieur au tarif',
+      409
     );
 
-    if (!resultTarif.modifiedCount) {
-      return fail('Actualisez la fiche', 409);
-    }
-
-    return res.json({
-      ok: true
-    });
   }
-  ;
 
-        const rows = Array.from(
-          { length: 10 },
-          (_, i) => ({
-            mois:
-              (i < 4 ? start : start + 1) +
-              '-' +
-              String((i + 8) % 12 + 1).padStart(2, '0'),
-            paye: 0
-          })
-        );
+  const log = {
 
-        let erreur =
-          !(du > 0) ||
-          (document && document.du !== du)
-            ? 'Mensualité à vérifier à l’inscription'
-            : '';
+    action: 'Tarif',
 
-        // Vérification des anciens paiements
-        // qui ne disposent pas d'une répartition précise.
+    date: new Date(),
 
-        const anciens = await L.find({
-          etudiant: e._id
-        }).lean();
+    by: String(
+      req.user._id
+    ),
 
-        for (const p of anciens) {
+    role: req.userRole,
 
-          const date = new Date(p.moisDebut);
+    reason,
 
-          const k =
-            date.getUTCFullYear() * 12 +
-            date.getUTCMonth();
+    avant: du || 0,
 
-          if (
-            !p.moisDebut ||
-            !Number.isFinite(k) ||
-            !(p.nombreMois > 0) ||
-            (
-              k < start * 12 + 18 &&
-              k + Number(p.nombreMois) > start * 12 + 8
-            )
-          ) {
-            erreur = 'Ancien paiement à rapprocher';
-          }
-        }
+    apres: n
 
-        // Lecture des mensualités existantes.
+  };
 
-        const paiements = await P.find({
-          etudiant: e._id,
-          type: 'mensuel'
-        }).lean();
+  const w = await collection.updateOne(
 
-        for (const p of paiements) {
+    {
+      _id: key,
+      v: version
+    },
 
-          if (
-            p.anneeScolaire === year &&
-            !p.moisConcernes?.length
-          ) {
-            erreur = 'Mois manquant';
-          }
+    {
+      $set: {
+        du: n,
+        override: true
+      },
 
-          for (const m of p.moisConcernes || []) {
+      $inc: {
+        v: 1
+      },
 
-            const row = rows.find(
-              x => x.mois === m.mois
-            );
+      $push: {
+        tarifs: log
+      }
+    },
 
-            if (!row) {
-              if (p.anneeScolaire === year) {
-                erreur = 'Mois incohérent';
-              }
-              continue;
-            }
+    {
+      upsert: version === 0
+    }
+  );
 
-            if (p.anneeScolaire !== year) {
-              erreur = 'Année incohérente';
-              continue;
-            }
+  if (
+    !w.modifiedCount &&
+    !w.upsertedCount
+  ) {
 
-            if (
-              p.typePaiement === 'Chèque' &&
-              p.statutCheque !== 'Encaissé'
-            ) {
-              if (
-                !['Rejeté', 'Expiré'].includes(
-                  p.statutCheque
-                )
-              ) {
-                erreur = 'Chèque à vérifier';
-              }
+    return fail(
+      'Rechargez la fiche',
+      409
+    );
+  }
 
-              continue;
-            }
+  return res.json({
+    ok: true
+  });
 
-            row.paye += cents(m.montantPaye);
-          }
-        }
+}
 
-        // Calcul du solde.
-
-        for (const row of rows) {
-
-          for (const event of journal) {
-            if (event.mois === row.mois) {
-              row.paye += event.delta;
-            }
-          }
-
-          row.reste = du - row.paye;
-
-          if (
-            !Number.isSafeInteger(row.paye) ||
-            row.paye < 0 ||
-            row.reste < 0
-          ) {
-            erreur = 'Historique à vérifier';
-          }
-
-          row.statut =
-            row.reste === 0 ? 'Payé' : 'En cours';
-        }
-
-        const info = { ...card,
+const info={...(staff?{tarifs:document?.tarifs||[]}:{}), ...card,
           nomComplet,
           niveau,
           image,
