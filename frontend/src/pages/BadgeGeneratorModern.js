@@ -31,9 +31,7 @@ const BadgeGeneratorModern = () => {
     return localStorage.getItem('schoolLogo') || '/images/logo-ecole.jpg';
   });
 
-  const [anneeScolaire, setAnneeScolaire] = useState(() => {
-    return localStorage.getItem('anneeScolaire') || '2024-2025';
-  });
+  const [anneeScolaire,setAnneeScolaire] = useState('');
 
   const [showConfig, setShowConfig] = useState(false);
 
@@ -63,7 +61,7 @@ const BadgeGeneratorModern = () => {
       const token = localStorage.getItem('token');
       if (!token) throw new Error('Vous devez être connecté');
 
-      const response = await fetch('/api/etudiants', {
+      const response = await fetch('/api/badge-students', {
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`
@@ -74,7 +72,21 @@ const BadgeGeneratorModern = () => {
       if (!response.ok) throw new Error('Erreur lors du chargement des étudiants');
 
       const data = await response.json();
-      setEtudiants(data);
+      
+  if (!Array.isArray(data.items)) {
+
+    throw Error(
+      'Vérifiez la version du serveur'
+    );
+
+  }
+
+  setSelectedIds([]);
+
+  setAnneeScolaire(data.year);
+
+  setEtudiants(data.items);
+  
     } catch (err) {
       setError(err.message);
       console.error(err);
@@ -224,7 +236,7 @@ const BadgeGeneratorModern = () => {
       <div className="badge-main-content">
         <div className="badge-header no-print">
           <div className="header-content">
-            <h1 className="badge-title">🎓 Cartes Étudiants PVC</h1>
+            <h1 className="badge-title">🎓 Cartes Étudiants PVC · {anneeScolaire || "Aucune année"}</h1>
             <p className="badge-subtitle">
               {selectedIds.length} carte(s) sélectionnée(s) sur {etudiantsFiltres.length}
               {countNonAutorisations > 0 && ` • ${countNonAutorisations} NON autorisé(s) de sortie`}
@@ -336,35 +348,19 @@ const BadgeGeneratorModern = () => {
 // ============================================================
 const ConfigModal = ({ logoUrl, setLogoUrl, anneeScolaire, setAnneeScolaire, showConfig, setShowConfig }) => {
   const [tempUrl, setTempUrl] = useState(logoUrl);
-  const [tempAnnee, setTempAnnee] = useState(anneeScolaire);
-  const [anneeUnlocked, setAnneeUnlocked] = useState(false);
-
-  // 🔒 كنراقب إذا المستخدم حدد النص السري الأبيض
-  const handleSecretSelect = () => {
-    const selection = window.getSelection();
-    if (selection && selection.toString().includes('UNLOCK_2024')) {
-      setAnneeUnlocked(true);
-    }
-  };
-
   const handleSave = () => {
     setLogoUrl(tempUrl);
     localStorage.setItem('schoolLogo', tempUrl);
 
     // 🔒 إلا ما كانش مفتوح → يرجع دايماً 2024-2025
-    const finalAnnee = anneeUnlocked ? tempAnnee : '2024-2025';
-    setAnneeScolaire(finalAnnee);
-    localStorage.setItem('anneeScolaire', finalAnnee);
-
-    setShowConfig(false);
-    setAnneeUnlocked(false); // reset بعد الحفظ
+    setShowConfig(false); // reset بعد الحفظ
   };
 
   if (!showConfig) return null;
 
   return (
     <div className="modal-overlay">
-      <div className="modal" onMouseUp={handleSecretSelect}>
+      <div className="modal" >
         <h3 className="modal-title">⚙️ Configuration des Cartes</h3>
         <div className="modal-content">
 
@@ -392,50 +388,30 @@ const ConfigModal = ({ logoUrl, setLogoUrl, anneeScolaire, setAnneeScolaire, sho
             )}
           </div>
 
-          {/* Année scolaire */}
-          <div className="modal-section">
+          
+  <div className="modal-section">
 
-            {/*
-              🔒 النص السري مخفي هنا بين "Année" و "scolaire:"
-              أبيض على أبيض — ما يبانش
-              نتا غير تعمل select (تحديد) على هاد المنطقة → يتفتح الوصول
-            */}
-            <label className="modal-label">
-              Année{' '}
-              <span
-                style={{
-                  color: 'white',
-                  backgroundColor: 'white',
-                  userSelect: 'text',          /* مهم — يخلي التحديد يخدم */
-                  WebkitUserSelect: 'text',
-                  fontSize: 'inherit',
-                }}
-              >
-                UNLOCK_2024
-              </span>
-              {' '}scolaire:
-            </label>
+    <label className="modal-label">
+      Année scolaire
+    </label>
 
-            <input
-              type="text"
-              value={tempAnnee}
-              onChange={(e) => setTempAnnee(e.target.value)}
-              placeholder="2024-2025"
-              className="modal-input"
-            />
-            <p className="modal-hint">
-              Format recommandé: 2024-2025
-              {anneeUnlocked && (
-                <span style={{ color: '#6366f1', marginLeft: '8px', fontSize: '11px' }}>
-                  ✓ modifiable
-                </span>
-              )}
-            </p>
-          </div>
+    <p
+      style={{
+        padding: '12px',
+        background: '#f8fafc',
+        color: '#334155',
+        borderRadius: '8px'
+      }}
+    >
+      {anneeScolaire || 'Aucune année'}
+    </p>
+
+  </div>
+  
 
         </div>
         <div className="modal-actions">
-          <button onClick={() => { setShowConfig(false); setAnneeUnlocked(false); }} className="btn-cancel">
+          <button onClick={() => { setShowConfig(false);  }} className="btn-cancel">
             Annuler
           </button>
           <button onClick={handleSave} className="btn-save">

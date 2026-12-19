@@ -390,6 +390,123 @@ app.get(
   }
 );
 
+
+app.get(
+  '/api/badge-students',
+  auth,
+
+  async (req, res) => {
+
+    res.set(
+      'Cache-Control',
+      'private, no-store'
+    );
+
+    if (global.maintenanceMode) {
+      return res.sendStatus(503);
+    }
+
+    if (
+      !req.user?._id ||
+
+      ![
+        'admin',
+        'inscripteur',
+        'paiement_manager'
+      ].includes(req.userRole)
+    ) {
+
+      return res.sendStatus(403);
+    }
+
+    try {
+
+      const filter = {
+        hidden: {
+          $ne: true
+        }
+      };
+
+      const years = await E.distinct(
+        'anneeScolaire',
+        filter
+      );
+
+      const year = years
+
+        .filter(y =>
+
+          typeof y === 'string' &&
+
+          /^\d{4}[-/]\d{4}$/.test(y) &&
+
+          +y.slice(5) ===
+          +y.slice(0, 4) + 1
+
+        )
+
+        .map(y =>
+          y.replace('-', '/')
+        )
+
+        .sort()
+
+        .pop();
+
+      if (!year) {
+
+        return res.json({
+          year: '',
+          items: []
+        });
+      }
+
+      const items = await E.find({
+
+        ...filter,
+
+        anneeScolaire: {
+
+          $in: [
+            year,
+            year.replace('/', '-')
+          ]
+
+        }
+
+      })
+
+      .select(
+        'nomComplet niveau image cin codeMassar autorise anneeScolaire'
+      )
+
+      .sort({
+        nomComplet: 1
+      })
+
+      .lean();
+
+      res.json({
+        year,
+        items
+      });
+
+    } catch (error) {
+
+      console.error(
+        'Badge students error',
+        error.name
+      );
+
+      res.status(500).json({
+        message: 'Liste indisponible'
+      });
+
+    }
+
+  }
+);
+
 function handler(staff) {
 
     return async (req, res) => {
@@ -541,12 +658,11 @@ if (
   if (
     !(n > 0) ||
     n === du ||
-    reason.length < 3 ||
     reason.length > 200
   ) {
 
     return fail(
-      'Vérifiez le tarif et le motif'
+      'Vérifiez le tarif'
     );
   }
 
@@ -728,7 +844,6 @@ const info={...(staff?{tarifs:document?.tarifs||[]}:{}), ...card,
 
         } else if (
           body.action === 'Modifier' &&
-          reason.length >= 3 &&
           reason.length <= 250
         ) {
 
@@ -741,7 +856,7 @@ const info={...(staff?{tarifs:document?.tarifs||[]}:{}), ...card,
           delta > row.reste ||
           delta < -row.paye
         ) {
-          return fail('Montant ou motif invalide');
+          return fail('Montant invalide');
         }
 
         const event = {

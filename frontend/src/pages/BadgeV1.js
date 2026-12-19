@@ -230,7 +230,7 @@ async function price(event) {
     form.get('tarif');
 
   const reason =
-    form.get('motif');
+    '';
 
   if (busy) return;
 
@@ -308,7 +308,7 @@ async function save(event) {
     const { x, action } = edit;
 
     const reason =
-      event.target.elements.reason?.value || '';
+      '';
 
     lock(true);
     tell('');
@@ -344,7 +344,7 @@ async function save(event) {
   }
 
   return (
-    <div className="badgeV">
+    <div className={publicView ? "badgeV" : "badgeV cleanPay"}>
 
   <style>{`
 
@@ -963,13 +963,7 @@ async function save(event) {
           placeholder="Nouveau tarif DH"
         />
 
-        <input
-          required
-          name="motif"
-          minLength={3}
-          maxLength={200}
-          placeholder="Motif obligatoire"
-        />
+        
 
         <button disabled={busy}>
           Confirmer le tarif
@@ -1078,41 +1072,68 @@ async function save(event) {
 
   </div>
 
-                        <div>
-                          {[
-                            'Valider',
-                            'En cours',
-                            'Modifier'
-                          ].map(action => (
+                        
+  <select
 
-                            <button
-                              key={action}
-                              disabled={
-                                busy ||
-                                (
-                                  action === 'Modifier'
-                                    ? !x.paye
-                                    : !x.reste
-                                )
-                              }
-                              style={{
-                                background:
-                                  action === 'Valider'
-                                    ? '#15803d'
-                                    : action === 'Modifier'
-                                      ? '#2563eb'
-                                      : '#b45309'
-                              }}
-                              onClick={() => {
-                                choose({ x, action });
-                                change('');
-                              }}
-                            >
-                              {action}
-                            </button>
+    aria-label={'Action ' + x.mois}
 
-                          ))}
-                        </div>
+    disabled={busy}
+
+    value={
+      edit?.x === x
+        ? edit.action
+        : ''
+    }
+
+    onChange={event => {
+
+      const action =
+        event.target.value;
+
+      choose(
+
+        action
+          ? { x, action }
+          : null
+
+      );
+
+      change('');
+
+    }}
+
+  >
+
+    <option value="">
+      Actions
+    </option>
+
+    {x.reste > 0 && (
+
+      <option value="Valider">
+        Solder
+      </option>
+
+    )}
+
+    {x.reste > 0 && (
+
+      <option value="En cours">
+        Ajouter un versement
+      </option>
+
+    )}
+
+    {x.paye > 0 && (
+
+      <option value="Modifier">
+        Corriger le cumul
+      </option>
+
+    )}
+
+  </select>
+  
 
                         {edit?.x === x && (
 
@@ -1158,17 +1179,7 @@ async function save(event) {
 
                                 </label>
 
-                                {edit.action === 'Modifier' && (
-
-                                  <input
-                                    name="reason"
-                                    placeholder="Motif obligatoire"
-                                    minLength={3}
-                                    maxLength={250}
-                                    required
-                                  />
-
-                                )}
+                                
 
                                 <p>
                                   Reste après opération
@@ -1289,8 +1300,465 @@ async function save(event) {
 
   )}
 
+  
+  <style>{`
+
+    .cleanPay.badgeV {
+
+      background: #f6f7f9;
+      min-height: 100vh;
+      width: 100%;
+    }
+
+    .cleanPay .ak.staff {
+
+      width: auto;
+      max-width: none;
+      min-width: 0;
+
+      margin: 0;
+
+      padding: 76px 16px 32px;
+
+      transition: margin-left .2s;
+
+      box-sizing: border-box;
+    }
+
+    /* SIDEBAR DESKTOP */
+
+    @media(min-width: 769px) {
+
+      .badgeV.cleanPay:has(.sidebar.show)
+      .ak.staff {
+
+        margin-left:
+          var(--sidebar-width, 280px);
+
+      }
+
+    }
+
+    /* EN-TETE */
+
+    .cleanPay .ak .akTop,
+    .cleanPay .ak > section {
+
+      background: white;
+
+      color: #243043;
+
+      box-shadow: none;
+
+      max-width: 1440px;
+
+      border-radius: 0;
+
+      padding: 16px;
+
+    }
+
+    .cleanPay .ak .akTop {
+
+      border-bottom:
+        1px solid #e5e7eb;
+
+      border-radius: 10px 10px 0 0;
+    }
+
+    .cleanPay .ak .akTop img,
+    .cleanPay .ak .akTop small {
+
+      display: none;
+
+    }
+
+    .cleanPay .ak .akTop h1 {
+
+      font-size: 21px;
+
+      font-weight: 650;
+
+      color: #243043;
+
+    }
+
+    .cleanPay .ak h2 {
+
+      font-size: 17px;
+
+      color: #243043;
+
+      font-weight: 600;
+
+    }
+
+    /* BOUTONS ET INPUTS */
+
+    .cleanPay .ak :is(
+      button,
+      select,
+      input,
+      summary
+    ) {
+
+      font-size: 14px;
+
+      border-radius: 7px;
+
+      border:
+        1px solid #dbe0e7;
+
+      background: white;
+
+      color: #243043;
+
+      padding: 9px;
+
+      min-height: 42px;
+
+      max-width: 100%;
+
+      min-width: 0;
+
+      font-weight: 500;
+
+      box-shadow: none;
+
+    }
+
+    .cleanPay .ak button:hover {
+
+      background: #f1f5f9;
+
+      border-color: #94a3b8;
+
+    }
+
+    .cleanPay .ak form button[type=submit],
+
+    .cleanPay .ak form
+    button:first-of-type:not([type=button]),
+
+    .cleanPay .ak fieldset button:last-child {
+
+      background: #254873;
+
+      color: white;
+
+      border-color: #254873;
+
+    }
+
+    .cleanPay .ak input:focus,
+    .cleanPay .ak select:focus {
+
+      outline: 2px solid #bfdbfe;
+
+      border-color: #64748b;
+
+      box-shadow: none;
+
+    }
+
+    /* SUPPRIMER LES DECORATIONS */
+
+    .cleanPay .ak .akCount,
+    .cleanPay .ak .gridLegend {
+
+      display: none;
+
+    }
+
+    .cleanPay .ak .akCash strong,
+    .cleanPay .ak .mobileAmounts strong,
+    .cleanPay .ak .name {
+
+      color: #243043 !important;
+
+    }
+
+    .cleanPay .ak .mobileAmounts,
+    .cleanPay .ak article form,
+    .cleanPay .ak summary,
+    .cleanPay .ak .sheet th {
+
+      background: #f7f8fa;
+
+      color: #243043;
+
+    }
+
+    .cleanPay .ak summary {
+
+      border: 0;
+
+      border-bottom:
+        1px solid #e5e7eb;
+
+      font-weight: 600;
+
+      cursor: pointer;
+
+    }
+
+    .cleanPay .ak details {
+
+      padding-top: 8px;
+
+    }
+
+    /* MENSUALITES */
+
+    .cleanPay .ak .cardGridStudent,
+    .cleanPay .ak article {
+
+      border: 0;
+
+      border-radius: 0;
+
+      border-bottom:
+        1px solid #e5e7eb;
+
+      box-shadow: none;
+
+      padding: 12px 0;
+
+    }
+
+    .cleanPay .ak article {
+
+      grid-template-columns:
+        1fr auto;
+
+      gap: 10px;
+
+      margin: 0;
+
+    }
+
+    .cleanPay .ak article > select {
+
+      grid-column: 1/-1;
+
+      width: 100%;
+
+    }
+
+    .cleanPay .ak article > b {
+
+      font-size: 12px;
+
+      font-weight: 500;
+
+      padding: 5px 9px;
+
+    }
+
+    .cleanPay .ak article > strong {
+
+      font-size: 14px;
+
+      font-weight: 600;
+
+    }
+
+    /* TABLEAU EXCEL */
+
+    .cleanPay .ak .dot {
+
+      background: white !important;
+
+      border: 1px solid #e5e7eb;
+
+      font-size: 14px;
+
+      border-radius: 6px;
+
+    }
+
+    .cleanPay .ak .sheet {
+
+      max-width: 100%;
+
+      overflow: auto;
+
+      border-radius: 8px;
+
+      border: 1px solid #e5e7eb;
+
+    }
+
+    .cleanPay .ak .sheet th {
+
+      font-size: 13px;
+
+      font-weight: 600;
+
+      background: #f1f5f9;
+
+    }
+
+    .cleanPay .ak .sheet td {
+
+      font-size: 13px;
+
+    }
+
+    .cleanPay .ak .gridFilters {
+
+      gap: 6px;
+
+    }
+
+    .cleanPay .ak .gridFilters button {
+
+      font-size: 13px;
+
+      background: white;
+
+      color: #243043;
+
+    }
+
+    .cleanPay .ak .name {
+
+      border: 0;
+
+      background: transparent;
+
+      text-align: left;
+
+      font-weight: 600;
+
+    }
+
+    .cleanPay .ak .name:hover {
+
+      text-decoration: underline;
+
+    }
+
+    /* GRAND ECRAN */
+
+    @media(min-width: 1250px) {
+
+      .cleanPay .ak.staff article {
+
+        grid-template-columns:
+
+          135px
+
+          110px
+
+          minmax(0, 1fr)
+
+          175px;
+
+      }
+
+      .cleanPay .ak.staff article > select,
+
+      .cleanPay .ak.staff article .akCash {
+
+        grid-column: auto;
+
+      }
+
+    }
+
+    /* TELEPHONE */
+
+    @media(max-width: 768px) {
+
+      .cleanPay .ak.staff {
+
+        margin-left: 0 !important;
+
+        width: 100%;
+
+        padding: 72px 6px 24px;
+
+      }
+
+      .cleanPay .ak > section {
+
+        padding: 12px;
+
+      }
+
+      .cleanPay .ak .akTop {
+
+        padding: 14px 12px;
+
+      }
+
+      .cleanPay .ak .akTop h1 {
+
+        font-size: 19px;
+
+      }
+
+      .cleanPay .ak :is(input, select) {
+
+        font-size: 16px;
+
+        width: 100%;
+
+      }
+
+      .cleanPay .ak .gridFilters
+      :is(select, button) {
+
+        flex: 1 1 44%;
+
+      }
+
+      .cleanPay .ak .gridFilters input {
+
+        flex: 1 1 100%;
+
+      }
+
+      .cleanPay .ak .dot {
+
+        font-size: 12px;
+
+        padding: 4px;
+
+        min-width: 0;
+
+      }
+
+      .cleanPay .ak .mobileAmounts {
+
+        padding: 8px 0;
+
+        background: white;
+
+      }
+
+      .cleanPay .ak .cardGridStudent {
+
+        padding: 14px 0;
+
+        margin: 0;
+
+      }
+
+      .cleanPay .ak .akCash strong {
+
+        font-size: 12px;
+
+      }
+
+    }
+
+  `}</style>
+
   </section>
   </main>
+  
 
     </div>
   );
@@ -1441,31 +1909,6 @@ function Grid({ current, busy, select }) {
 
   const valid =
     rows.filter(x => !x.error);
-
-  const sums = valid.reduce(
-
-    (a, x) => a + x.paid[month],
-
-    0
-  );
-
-  const paidCount = valid.filter(
-
-    x => state(x, month) === 'Payé'
-
-  ).length;
-
-  const remaining = valid.reduce(
-
-    (a, x) => a + x.du,
-
-    0
-
-  ) - sums;
-
-  // ====================================
-  // EXPORT EXCEL
-  // ====================================
 
   async function excel() {
 
@@ -2094,49 +2537,6 @@ function Grid({ current, busy, select }) {
       {list && (
 
         <>
-
-          <div className="gridStats">
-
-            <div className="gridStat">
-              Élèves
-              <strong>{rows.length}</strong>
-            </div>
-
-            <div className="gridStat green">
-              Payés
-              <strong>{paidCount}</strong>
-            </div>
-
-            <div className="gridStat orange">
-              En cours
-              <strong>
-                {valid.length - paidCount}
-              </strong>
-            </div>
-
-          </div>
-
-          <div className="gridMoney">
-
-            <div>
-
-              Versé · {months[month]}
-
-              <strong>{dh(sums)}</strong>
-
-            </div>
-
-            <div>
-
-              Reste · {months[month]}
-
-              <strong>
-                {dh(remaining)}
-              </strong>
-
-            </div>
-
-          </div>
 
           {rows.length > valid.length && (
 
