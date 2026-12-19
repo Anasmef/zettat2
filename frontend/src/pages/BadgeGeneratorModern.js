@@ -1,3 +1,9 @@
+
+
+import Header from '../components/Header';
+
+import './payments/dashboardBlue.css';
+
 import React, { useState, useEffect } from 'react';
 import { User, Download, X, CheckSquare, Square, Settings } from 'lucide-react';
 import Sidebar from '../components/Sidebar';
@@ -158,6 +164,30 @@ const BadgeGeneratorModern = () => {
     alert(`✅ ${selectedIds.length} carte(s) téléchargée(s) en ${exportFormat.toUpperCase()}`);
   };
 
+  
+  const [pg, setPg] = useState(0);
+
+  useEffect(() => {
+
+    setPg(0);
+
+  }, [recherche, filtreNiveau]);
+
+  const pages = Math.max(
+
+    1,
+
+    Math.ceil(
+      etudiantsFiltres.length / 50
+    )
+
+  );
+
+  const current = Math.min(
+    pg,
+    pages - 1
+  );
+
   const handleSelectAll = () => setSelectedIds(etudiantsFiltres.map(e => e._id));
   const handleDeselectAll = () => setSelectedIds([]);
   const handleToggleSelect = (id) => {
@@ -231,12 +261,18 @@ const BadgeGeneratorModern = () => {
   }
 
   return (
-    <div className="badge-container">
-      <Sidebar />
-      <div className="badge-main-content">
-        <div className="badge-header no-print">
+    
+  <div className="badge-container bluePVC">
+
+    <Sidebar onLogout={handleLogout} />
+
+    <Header />
+
+    <div className="badge-main-content">
+
+      <div className="badge-header no-print">
           <div className="header-content">
-            <h1 className="badge-title">🎓 Cartes Étudiants PVC · {anneeScolaire || "Aucune année"}</h1>
+            <h1 className="badge-title">Cartes Étudiants PVC · {anneeScolaire || "Aucune année"}</h1>
             <p className="badge-subtitle">
               {selectedIds.length} carte(s) sélectionnée(s) sur {etudiantsFiltres.length}
               {countNonAutorisations > 0 && ` • ${countNonAutorisations} NON autorisé(s) de sortie`}
@@ -250,7 +286,7 @@ const BadgeGeneratorModern = () => {
               <div className="filtre-groupe">
                 <input
                   type="text"
-                  placeholder="🔍 Rechercher par nom ou code Massar..."
+                  placeholder="Rechercher par nom ou code Massar..."
                   value={recherche}
                   onChange={(e) => setRecherche(e.target.value)}
                   className="input-recherche"
@@ -294,9 +330,66 @@ const BadgeGeneratorModern = () => {
         </div>
 
         <div className="content-area">
-          <div className="screen-grid no-print">
-            {etudiantsFiltres.map(etudiant => (
-              <div key={etudiant._id} className="card-wrapper" data-student-id={etudiant._id}>
+          
+  <div className="pvcPages no-print">
+
+    <span className="pvcCount">
+
+      {etudiantsFiltres.length} élèves
+
+    </span>
+
+    <div className="pvcNavigation">
+
+      <button
+
+        disabled={!current}
+
+        onClick={() =>
+          setPg(current - 1)
+        }
+
+      >
+
+        Précédent
+
+      </button>
+
+      <span>
+
+        {current + 1} / {pages}
+
+      </span>
+
+      <button
+
+        disabled={
+          current >= pages - 1
+        }
+
+        onClick={() =>
+          setPg(current + 1)
+        }
+
+      >
+
+        Suivant
+
+      </button>
+
+    </div>
+
+  </div>
+
+  <div className="screen-grid no-print">
+            {etudiantsFiltres.map((etudiant, index) => (
+              <div key={etudiant._id} 
+  className="card-wrapper"
+
+  hidden={
+    Math.floor(index / 50) !== current &&
+    downloadingId !== etudiant._id
+  } data-student-id={etudiant._id}>
                 <div className="checkbox-container">
                   <button
                     className="btn-download-single"
